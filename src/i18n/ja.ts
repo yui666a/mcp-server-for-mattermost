@@ -339,6 +339,15 @@ export const ja: Messages = {
     failed: (reason: string, again: string) => `${reason} ${again}`,
     alreadyUploaded: '次のファイルはアップロード済みです。file_ids に渡せます。',
   },
+  download: {
+    urlUnusable: 'この URL は使えません（期限切れ、使用済み、または存在しない）。prepare_download で URL を発行し直してください。',
+    failed: (reason: string) => `${reason}同じ URL でもう一度取得できます。`,
+    full: (max: number) => `使われていないダウンロード URL が ${max} 件あります。それを使うか、10 分の期限が切れるのを待ってください。`,
+    issued: 'ダウンロード用の URL を発行しました。10 分間、1 回だけ使えます。保存先を決めて、次を実行してください。',
+    curl: (url: string) => `curl -fsS -o '<保存先>' ${url}`,
+    name: (name: string) => `ファイル名の候補: ${name}（元の名前は投稿者が自由に付けたものなので、こちらを使ってください）`,
+    statuses: 'curl が失敗したとき: 404 は URL が使用済みか期限切れなので、発行し直してください。403 はファイルを読む権限がありません。429 と 502 は少し待ってから同じ URL で再試行できます。401 は Mattermost へのログインのし直しが必要です。',
+  },
   schedule: {
     statuses: { pending: '待機中', sending: '投稿中', posted: '投稿済み', failed: '失敗' },
     atLimit: (max: number) => `待機中の予約が上限の ${max} 件に達しています。不要な予約を cancel_scheduled_message で取り消してください。`,
@@ -528,7 +537,9 @@ export const ja: Messages = {
     searchFiles: 'ファイルを名前で新しい順に検索します。検索構文と in:（アーカイブ済みのチャンネルを含む）は search_posts と同じで、ext: も使えます。名前は単語全体で一致します。日本語の名前は、全体か前方一致でしか一致しません（例: 2026年10月*）。file_id を get_file に渡してください。',
     getPost: '投稿を 1 件読みます。post は post_id か、パーマリンクの URL です。',
     getFile: (max: number) =>
-      `投稿に添付されたファイルを読みます。画像はプレビュー、テキストは先頭の ${max} 文字を返し、それ以外（PDF など）は名前、種類、サイズだけを返します。`,
+      `投稿に添付されたファイルを読みます。画像はプレビュー、テキストは先頭の ${max} 文字を返し、それ以外（PDF など）は名前、種類、サイズだけを返します。元のファイルが要るときは prepare_download を使います。`,
+    prepareDownload:
+      '投稿に添付されたファイルを元のバイト列のまま取得するための、1 回だけ使えるダウンロード URL と curl コマンドを返します。利用者の PC でコマンドを実行できるクライアント（Claude Code、Codex CLI など）向けで、保存先は自分で決めます。コマンドを実行できないクライアント（claude.ai など）は、Mattermost の画面からダウンロードするよう利用者に伝えてください。',
     since: (form: string) => `範囲の開始（含む）、${form}。from とは同時に指定できません。`,
     until: '範囲の終了（含まない）。形式は since と同じです。',
     readChannel:

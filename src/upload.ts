@@ -8,7 +8,7 @@ import type { Mm } from './mcp/resolve.ts';
 import { failureText } from './mcp/tool.ts';
 import { fileName, MAX_UPLOAD_FILES, uploadFile } from './mcp/tools-send.ts';
 
-const TOKEN = /^[A-Za-z0-9_-]{43}$/;
+export const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 // Not more: a request holds its body and the parsed files in memory, about 8 times UPLOAD_MAX_BYTES, until Mattermost has them all.
 const MAX_CONCURRENT = 1;
 // Matches the reverse proxy's limit in docs/deployment.md, which refuses larger bodies itself.

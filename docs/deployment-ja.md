@@ -167,7 +167,7 @@ MCP サーバーへ送るパスは次の 4 つ。別のホストに置くなら�
 | パス | 用途 |
 |---|---|
 | `/mcp` | MCP の Streamable HTTP（POST だけ） |
-| `/mcp/` 以下 | OAuth のエンドポイント（`/mcp/oauth/register`、`authorize`、`consent`、`callback`、`token`）、`/mcp/healthz`、`prepare_upload` のアップロード URL（`/mcp/upload/<トークン>`） |
+| `/mcp/` 以下 | OAuth のエンドポイント（`/mcp/oauth/register`、`authorize`、`consent`、`callback`、`token`）、`/mcp/healthz`、`prepare_upload` のアップロード URL（`/mcp/upload/<トークン>`）、`prepare_download` のダウンロード URL（`/mcp/download/<トークン>`） |
 | `/.well-known/oauth-protected-resource/mcp` | Protected Resource Metadata（RFC 9728） |
 | `/.well-known/oauth-authorization-server/mcp` | Authorization Server Metadata（RFC 8414） |
 

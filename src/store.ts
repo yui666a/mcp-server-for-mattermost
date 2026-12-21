@@ -16,6 +16,8 @@ export const MAX_PENDING_SCHEDULED = 20;
 export const UPLOAD_URL_TTL = 600 * SEC;
 export const MAX_OPEN_UPLOAD_URLS = 5;
 export const UPLOADED_FILE_KEEP = 24 * 3600 * SEC;
+export const DOWNLOAD_URL_TTL = 600 * SEC;
+export const MAX_OPEN_DOWNLOAD_URLS = 5;
 
 export type ClientMeta = { clientName: string; redirectUris: string[] };
 export type Client = ClientMeta & { clientId: string; createdAt: number; authorizedAt: number | null };
@@ -46,6 +48,7 @@ export type PostClaim =
 
 export type UploadTarget = { mmUserId: string; channelId: string };
 export type UploadedFile = { fileId: string; channelId: string; postId: string | null };
+export type DownloadTarget = { mmUserId: string; fileId: string };
 
 export type ScheduledStatus = 'pending' | 'sending' | 'posted' | 'failed';
 export type Scheduled = {
@@ -285,6 +288,7 @@ export class Store {
       this.run('DELETE FROM codes WHERE mm_user_id = ?', mmUserId);
       this.run('DELETE FROM mm_creds WHERE mm_user_id = ?', mmUserId);
       this.run('DELETE FROM upload_urls WHERE mm_user_id = ?', mmUserId);
+      this.run('DELETE FROM download_urls WHERE mm_user_id = ?', mmUserId);
     });
   }
 
@@ -393,6 +397,35 @@ export class Store {
   // Only for a request that sent nothing to Mattermost, so the same URL can be tried again.
   releaseUploadUrl(token: string): void {
     this.run('UPDATE upload_urls SET used_at = NULL WHERE token_hash = ?', sha256(token));
+  }
+
+  openDownloadUrlCount(mmUserId: string): number {
+    return Number(this.get('SELECT COUNT(*) AS n FROM download_urls WHERE mm_user_id = ? AND used_at IS NULL AND expires_at > ?', mmUserId, this.now())?.n ?? 0);
+  }
+
+  // Not a COUNT outside the transaction: two requests at the cap would both get in.
+  createDownloadUrl(t: DownloadTarget): string | undefined {
+    return this.tx(() => {
+      const now = this.now();
+      if (this.openDownloadUrlCount(t.mmUserId) >= MAX_OPEN_DOWNLOAD_URLS) return undefined;
+      const token = randomToken();
+      this.run('INSERT INTO download_urls (token_hash, mm_user_id, file_id, expires_at) VALUES (?, ?, ?, ?)',
+        sha256(token), t.mmUserId, t.fileId, now + DOWNLOAD_URL_TTL);
+      return token;
+    });
+  }
+
+  takeDownloadUrl(token: string): DownloadTarget | undefined {
+    const r = this.get(
+      'UPDATE download_urls SET used_at = ? WHERE token_hash = ? AND used_at IS NULL AND expires_at > ? RETURNING mm_user_id, file_id',
+      this.now(), sha256(token), this.now(),
+    );
+    return r && { mmUserId: r.mm_user_id, fileId: r.file_id };
+  }
+
+  // Only for a request that sent no byte of the file, so the same URL can be tried again.
+  releaseDownloadUrl(token: string): void {
+    this.run('UPDATE download_urls SET used_at = NULL WHERE token_hash = ?', sha256(token));
   }
 
   recordUploadedFile(t: UploadTarget, fileId: string): void {
@@ -578,7 +611,7 @@ export class Store {
   purgeCredentials(): number {
     return this.tx(() => {
       let n = 0;
-      for (const t of ['post_claims', 'upload_urls', 'mm_creds', 'refresh_tokens', 'access_tokens', 'grants', 'codes', 'auth_sessions'])
+      for (const t of ['post_claims', 'upload_urls', 'download_urls', 'mm_creds', 'refresh_tokens', 'access_tokens', 'grants', 'codes', 'auth_sessions'])
         n += this.run(`DELETE FROM ${t}`);
       return n;
     });
@@ -611,6 +644,7 @@ export class Store {
       this.run('DELETE FROM post_claims WHERE created_at <= ?', now - POST_DEDUP_WINDOW);
       this.run("DELETE FROM scheduled_posts WHERE status IN ('posted', 'failed') AND updated_at <= ?", now - SCHEDULED_KEEP);
       this.run('DELETE FROM upload_urls WHERE expires_at <= ?', now);
+      this.run('DELETE FROM download_urls WHERE expires_at <= ?', now);
       this.run('DELETE FROM uploaded_files WHERE created_at <= ?', now - UPLOADED_FILE_KEEP);
     });
   }

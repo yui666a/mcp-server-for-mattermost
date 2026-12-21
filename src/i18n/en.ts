@@ -339,6 +339,15 @@ export const en = {
     failed: (reason: string, again: string) => `${reason} ${again}`,
     alreadyUploaded: 'The following files are already uploaded. You can pass them to file_ids.',
   },
+  download: {
+    urlUnusable: 'This URL cannot be used (expired, already used, or nonexistent). Issue a new URL with prepare_download.',
+    failed: (reason: string) => `${reason} The same URL can be used again.`,
+    full: (max: number) => `You have ${max} download URL(s) that are not used yet. Use them, or wait for their 10-minute expiry.`,
+    issued: 'Issued a download URL. It can be used once, within 10 minutes. Choose where to save the file, and run:',
+    curl: (url: string) => `curl -fsS -o '<save path>' ${url}`,
+    name: (name: string) => `Suggested file name: ${name} (use this rather than the original name, which the poster chose freely)`,
+    statuses: 'If curl fails: 404 means the URL is used up or expired, so issue a new one; 403 means no permission to the file; 429 and 502 can be retried on the same URL after a short wait; 401 means logging in to Mattermost again.',
+  },
   schedule: {
     statuses: { pending: 'pending', sending: 'sending', posted: 'posted', failed: 'failed' },
     atLimit: (max: number) => `You have reached the limit of ${max} pending scheduled messages. Cancel the ones you no longer need with cancel_scheduled_message.`,
@@ -533,7 +542,9 @@ export const en = {
     searchFiles: 'Search files by name, newest first. Search syntax and in: (including archived channels) work as in search_posts, plus ext:. Names match whole words; Japanese names match only in full or by prefix (e.g. 2026年10月*). Pass file_id to get_file.',
     getPost: 'Read one post. post is a post_id or a permalink URL.',
     getFile: (max: number) =>
-      `Read a file attached to a post. Returns a preview for images, the first ${max} characters for text, and only name, type and size for anything else (PDF, ...).`,
+      `Read a file attached to a post. Returns a preview for images, the first ${max} characters for text, and only name, type and size for anything else (PDF, ...). To get the original file, use prepare_download.`,
+    prepareDownload:
+      "Returns a one-time download URL and a curl command for the original bytes of a file attached to a post. For clients that can run commands on the user's PC (Claude Code, Codex CLI, ...): choose the save path yourself. Clients that cannot run commands (claude.ai, ...) should tell the user to download the file from the Mattermost screen.",
     since: (form: string) => `Range start (inclusive), ${form}. Not with from.`,
     until: 'Range end (exclusive), same format as since.',
     readChannel:

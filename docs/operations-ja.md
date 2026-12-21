@@ -22,7 +22,7 @@
   3. `edit_message` で本文を変え、画面で変わったことを見る。`delete_message` で消し、画面から消えたことを見る
   4. `save_draft` で下書きを保存し、DM を開いて入力欄に出ることを見る。送信せず、画面で入力欄を空にして下書きを消す
   5. `send_message` に `files`（例 `{"name":"check.txt","content_text":"attachment check"}`）を付けて投稿し、画面に添付が出ることを見る。確かめたら `delete_message` で消す
-  6. PC でコマンドを実行できるクライアント（Claude Code、Codex CLI など）から、`prepare_upload` で `@<作業者のユーザー名>` の URL を発行し、数 MB の画像を `curl` で送る。返った `file_id` を `send_message` の `file_ids` に渡して投稿し、画面に添付が出ることを見る。同じ URL へもう一度送ると 404 になることも見る。確かめたら `delete_message` で消す
+  6. PC でコマンドを実行できるクライアント（Claude Code、Codex CLI など）から、`prepare_upload` で `@<作業者のユーザー名>` の URL を発行し、数 MB の画像を `curl` で送る。返った `file_id` を `send_message` の `file_ids` に渡して投稿し、画面に添付が出ることを見る。同じ URL へもう一度送ると 404 になることも見る。続けて、その `file_id` を `prepare_download` に渡して URL を発行し、`curl` で保存したファイルが送った画像と同じバイト列であることと、同じ URL でもう一度取ると 404 になることを見る。確かめたら `delete_message` で消す
 - 予約投稿を、作業者自身の DM の中だけで確かめる。本文は、ほかの手順で送った本文とも互いとも違うものにする（同じ本文だと、やり直しの照合が別の投稿と取り違えうる）
   1. `schedule_message` で、2〜3 分後の時刻に 2 件の予約を入れる
   2. 1 件は `update_scheduled_message` で時刻を 1 分ほど後ろへずらし、もう 1 件は `cancel_scheduled_message` で取り消す
@@ -64,6 +64,7 @@ docker compose logs --no-log-prefix mcp | grep '"event":"tool_call"'
 | `tool_interrupted` | `mark_as_read` が再ログイン・429・Mattermost の停止などで途中で中断し、それまでの結果をツールのエラーとして返したとき。`mm_user_id`、`tool`、`outcome`（中断の原因。`tool_call` の `outcome` と同じ値。このとき `tool_call` の `outcome` は `tool_error` になる） |
 | `scheduled_post` | 予約の投稿の結果。`mm_user_id`、`outcome` |
 | `upload` | `prepare_upload` の URL へのアップロード。`mm_user_id`、`outcome`（`ok`、`too_large`、`client_gone`（本文の途中で接続が切れた）、`stalled`（本文を待つ間に 15 秒データが来なかった）、`InputError`、`MmError`、`RateLimited`、`UpstreamUnavailable` など）、`files`（Mattermost へ送れた件数）、`bytes`（受け取ったファイルの合計）、`ms`。URL が無効なときと、同時に処理できる件数を超えたときは出ない |
+| `download` | `prepare_download` の URL からのダウンロード。`mm_user_id`、`outcome`（`ok`、`stalled`（送り始めた後に 15 秒データが動かなかった）、`client_gone`（送る途中で接続が切れた）、`upstream_failed`（送る途中で Mattermost からの受信が失敗した）、送り始める前の失敗は `MmError`、`RateLimited`、`UpstreamUnavailable`、`Reauthorize` など）、`bytes`（送った大きさ）、`ms`。URL が無効なときは出ない |
 | `draft_cleanup_failed` | `send_message` の投稿の後の、同じ本文の下書きの確認か削除の失敗。投稿は成功している。`mm_user_id`、`channel_id`、`name`（エラーの名前）、Mattermost のエラーなら `status` と `id`。`name` は主に、`TimeoutError`（打ち切りで、ロックか流量の上限の空きを待つ途中か、削除を送る前に止めた）、`UpstreamUnavailable`（Mattermost に届かないか、`501` 以外の `5xx` を返したか、トークンのリフレッシュに失敗したか、呼び出しの途中で打ち切った）、`MmError`（Mattermost の、`401` と `429` 以外の `4xx` か `501` のエラーの応答）、`Reauthorize`（再ログインが必要）、`RateLimited`（Mattermost かこのサーバーの流量の上限）。打ち切りは `TimeoutError` と `UpstreamUnavailable` のどちらにもなるので、打ち切りかどうかは名前では見分けられない。`skipped` が `delete` なら、打ち切りまでの残りが短いため削除を送っておらず、下書きは残っている。`skipped` が無いときは、ロックや流量の上限の待ち、確認、削除のどこかで失敗したか打ち切られたので、消えたかは下書きの一覧で確かめる。サーバーで下書きの同期が無効なときと、クライアントが要求を取り消したときは出ない |
 | `token_issued`、`token_refreshed` | MCP のトークンの発行とリフレッシュ。`client_id`、`mm_user_id` |
 | `token_reuse_detected` | 使用済みの認可コードかリフレッシュトークンが再び提示され、その grant を失効させた。`client_id`。そのクライアントは再ログインになる。同じクライアントで繰り返すなら、トークンの漏えいか、クライアントが同じリフレッシュトークンを並行して送っていることを疑う |

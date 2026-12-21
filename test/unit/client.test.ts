@@ -610,6 +610,70 @@ test('callBytes reads the id of a 4xx JSON error into an MmError', async () => {
   expect(e).toMatchObject({ status: 400, id: 'api.file.get_file_preview.no_preview.app_error', sent: true });
 });
 
+test('callStream hands the response to write after a 401 → refresh → retry, and holds one limiter slot until write ends', async () => {
+  store.putMmCred('u1', 'a1', 'r1');
+  api = (access) => (access === 'a2' ? new Response(Uint8Array.from([1, 2, 3])) : mmError(401, 'api.context.session_expired.app_error'));
+  const got = await client.callStream('u1', '/files/f1', undefined, async (res) => {
+    const held = Array.from({ length: limits.perUserConcurrency - 1 }, () => limiter.acquire('u1'));
+    expect(() => limiter.acquire('u1')).toThrow(RateLimited);
+    for (const release of held) release();
+    return [...new Uint8Array(await res.arrayBuffer())];
+  });
+  expect(got).toEqual([1, 2, 3]);
+  expect(apiCalls.map((c) => [c.access, c.req.url])).toEqual([
+    ['a1', 'http://mm.internal/api/v4/files/f1'],
+    ['a2', 'http://mm.internal/api/v4/files/f1'],
+  ]);
+});
+
+test('callStream throws an MmError for a 4xx without calling write', async () => {
+  store.putMmCred('u1', 'a1', 'r1');
+  api = () => mmError(403, 'api.file.get_file.abac_denied.app_error');
+  const write = vi.fn();
+  const e = await failure(client.callStream('u1', '/files/f1', undefined, write));
+  expect(e).toMatchObject({ status: 403, id: 'api.file.get_file.abac_denied.app_error' });
+  expect(write).not.toHaveBeenCalled();
+});
+
+test('callStream gives up on a response that does not start within the request timeout', async () => {
+  vi.useFakeTimers();
+  try {
+    store.putMmCred('u1', 'a1', 'r1');
+    api = (_, req) => new Promise((_ok, fail) => req.signal.addEventListener('abort', () => fail(req.signal.reason)));
+    const p = failure(client.callStream('u1', '/files/f1', undefined, vi.fn()));
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(await p).toBeInstanceOf(UpstreamUnavailable);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('callStream does not cut a body that takes longer than the call deadline once the response has started', async () => {
+  vi.useFakeTimers();
+  // Not the real AbortSignal.timeout: fake timers do not advance it, so a body still tied to it would pass unnoticed.
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+    const c = new AbortController();
+    setTimeout(() => c.abort(new DOMException('timed out', 'TimeoutError')), ms);
+    return c.signal;
+  });
+  try {
+    store.putMmCred('u1', 'a1', 'r1');
+    let feed!: ReadableStreamDefaultController<Uint8Array>;
+    // As fetch does: an abort of the request's signal fails the body too.
+    api = (_, req) => new Response(new ReadableStream({ start: (c) => { feed = c; req.signal.addEventListener('abort', () => c.error(req.signal.reason)); } }));
+    const got = await client.callStream('u1', '/files/f1', undefined, async (res) => {
+      const reading = res.arrayBuffer();
+      await vi.advanceTimersByTimeAsync(CALL_DEADLINE_MS + 10_000);
+      feed.enqueue(Uint8Array.from([7]));
+      feed.close();
+      return [...new Uint8Array(await reading)];
+    });
+    expect(got).toEqual([7]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test('call sends a Blob body as its bytes with the Blob\'s type, and sends the same bytes again after a 401 → refresh', async () => {
   store.putMmCred('u1', 'a1', 'r1');
   const bytes = Uint8Array.from([0, 1, 2, 0xff, 0x7b]);

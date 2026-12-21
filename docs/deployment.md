@@ -167,7 +167,7 @@ Forward the following four paths to the MCP server. With a separate host, you ca
 | Path | Purpose |
 |---|---|
 | `/mcp` | MCP Streamable HTTP (POST only) |
-| Under `/mcp/` | The OAuth endpoints (`/mcp/oauth/register`, `authorize`, `consent`, `callback`, `token`), `/mcp/healthz`, and the upload URL of `prepare_upload` (`/mcp/upload/<token>`) |
+| Under `/mcp/` | The OAuth endpoints (`/mcp/oauth/register`, `authorize`, `consent`, `callback`, `token`), `/mcp/healthz`, the upload URL of `prepare_upload` (`/mcp/upload/<token>`), and the download URL of `prepare_download` (`/mcp/download/<token>`) |
 | `/.well-known/oauth-protected-resource/mcp` | Protected Resource Metadata (RFC 9728) |
 | `/.well-known/oauth-authorization-server/mcp` | Authorization Server Metadata (RFC 8414) |
 

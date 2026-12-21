@@ -2,6 +2,7 @@ import type { McpServer, ToolCallback } from '@modelcontextprotocol/sdk/server/m
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { CallAborted, MmError, UpstreamUnavailable, type MmClient } from '../mattermost/client.ts';
+import { MAX_OPEN_DOWNLOAD_URLS } from '../store.ts';
 import { offsetMinutesAt, timeZone, zonedDay } from '../zone.ts';
 import { msg } from '../i18n/index.ts';
 import { idArg } from './args.ts';
@@ -55,6 +56,10 @@ function imageType(b: Uint8Array): string | undefined {
   if (at(0, [0x52, 0x49, 0x46, 0x46]) && at(8, [0x57, 0x45, 0x42, 0x50])) return 'image/webp';
   return undefined;
 }
+
+// Not the name as given: the poster chose it, and the AI puts it into a shell command.
+export const safeFileName = (name: string, fileId: string): string =>
+  name.replace(/[/\\\p{Cc}'"`$]/gu, '_').replace(/^[-.]+/, '') || fileId;
 
 type Decoded = { text: string; encoding: string; guessed: boolean; cutTail: boolean };
 const KANA = /[\u3041-\u3096\u30a1-\u30fa]/;
@@ -867,6 +872,26 @@ export function registerReadTools(server: McpServer, ctx: ToolContext): void {
       if (!mimeType) return `${about}\n${msg().read.previewUnknown}`;
       if (b.length > IMAGE_MAX_BYTES) return `${about}\n${msg().read.imageTooLarge(b.length)}`;
       return { content: [{ type: 'text', text: about }, { type: 'image', data: Buffer.from(b).toString('base64'), mimeType }] };
+    });
+
+  tool('prepare_download', msg().descriptions.prepareDownload,
+    { file_id: idArg },
+    async ({ file_id }, mm) => {
+      const full = () => new InputError(msg().download.full(MAX_OPEN_DOWNLOAD_URLS));
+      if (ctx.store.openDownloadUrlCount(uid) >= MAX_OPEN_DOWNLOAD_URLS) throw full();
+      // Checked here though the download asks Mattermost again: a refusal reads better in the tool result than as curl's bare status.
+      const f = await worded(mm.call<MmFileInfo>(uid, 'GET', `/files/${file_id}/info`), fileWording());
+      const token = ctx.store.createDownloadUrl({ mmUserId: uid, fileId: file_id });
+      if (!token) throw full();
+      return [
+        msg().read.fileLabel(fileLine(f)),
+        msg().download.issued,
+        '',
+        msg().download.curl(`${ctx.cfg.publicUrl}/mcp/download/${token}`),
+        '',
+        msg().download.name(safeFileName(f.name, file_id)),
+        msg().download.statuses,
+      ].join('\n');
     });
 
   tool('search_channels', msg().descriptions.searchChannels,
