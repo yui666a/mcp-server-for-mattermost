@@ -95,7 +95,7 @@ unset MM_ADMIN_TOKEN
 | `DB_PATH` | | `/data/mcp.sqlite` | SQLite ファイル |
 | `PORT` | | `3000` | 待ち受けるポート |
 | `LOCALE` | | `en` | ツールの説明、ツールの出力、同意画面の言語と、管理コマンドが保存する理由（`invalidate-scheduled`）の言語。管理コマンドの使い方の表示と件数は英語のまま。`en` か `ja`。空の文字列は既定値として扱い、ほかの値は起動時に `LOCALE must be en or ja` で落ちる |
-| `TIME_ZONE` | | `UTC` | 時刻を読み書きするタイムゾーンの IANA 名（例 `Asia/Tokyo`）。オフセットの無い時刻と検索の日付をこのタイムゾーンで読み、出力には UTC とこのタイムゾーンの時刻を併記する。空の文字列は既定値として扱い、ほかの値は起動時に `TIME_ZONE must be an IANA time zone name` で落ちる |
+| `TIME_ZONE` | | `UTC` | 時刻を読み書きするタイムゾーンの IANA 名（例 `Asia/Tokyo`）。オフセットの無い時刻と検索の日付をこのタイムゾーンで読み、出力には UTC とこのタイムゾーンの時刻を併記する。夏時間のある `TIME_ZONE` では、オフセットの無い時刻のうち、切り替えで飛ぶ（存在しない）時刻はエラーになり、2 回ある時刻は早いほうとして読む（遅いほうはオフセットを付けて指定する）。空の文字列は既定値として扱い、ほかの値は起動時に `TIME_ZONE must be an IANA time zone name` で落ちる |
 | `ACCESS_TOKEN_TTL_SEC` | | `3600` | MCP のアクセストークンの有効期限（秒）。リフレッシュの確認のときにだけ短くする |
 | `EXTRA_REDIRECT_URIS` | | | 追加で登録を許すリダイレクト URI（カンマ区切り、完全一致）。claude.ai、claude.com、ループバックは既定で許可している |
 | `EXTRA_ALLOWED_ORIGINS` | | | `/mcp` で追加で許す `Origin`（カンマ区切り）。既定は `https://claude.ai` と `https://claude.com`。`Origin` の無い要求（CLI）は検査しない |
