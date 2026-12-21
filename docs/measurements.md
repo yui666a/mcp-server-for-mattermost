@@ -73,7 +73,7 @@ Measured with a local Mattermost 11.7.8 (`dev/compose.yml`) connected to an `mcp
 | Under load, only the seconds in which tool calls were succeeding | 56 | 2.3 ms | 5.1 ms | 7.4 ms |
 
 - There were 517 successful tool calls in 190 seconds (163 per minute). One `read_channel` calls the Mattermost API about 3.7 times, so the load was pinned at the overall limit of 600 calls per minute. The other 17376 calls were rate limit errors and never reached Mattermost
-- The limit is a 60-second sliding window, so calls to Mattermost come out in bursts the moment the window opens (the successes were concentrated in 10 of the 190 seconds, up to 94 calls per second). Even in those seconds the 95th percentile was lower than with no load, and no degradation was seen. The overall limit of 600 calls per minute is unchanged
+- The limit is a 60-second sliding window, so calls to Mattermost come out in bursts the moment the window opens (the successes were concentrated in 10 of the 190 seconds, up to 94 calls per second). Even in those seconds the 95th percentile was lower than with no load, and no degradation was seen. We keep the overall limit of 600 calls per minute
 - Memory of `mcp` peaked at 86 MiB (34 % of the 256 MiB limit), and CPU peaked at 56 % in `docker stats` (a value where 1 CPU is 100 %; `cpus: 0.5` corresponds to 50 %, and the measurement was near it)
 - The measurement did not go through nginx and TLS (directly from `mcp` to `http://mattermost:8065`) and was done on a 12-CPU development machine. In an environment that goes through a reverse proxy and TLS and runs on a host with fewer CPUs, the absolute response times and the headroom can be smaller
 - `docker stop` printed `shutting_down` and stopped with exit code 0

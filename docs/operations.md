@@ -137,7 +137,7 @@ The DB schema is created with `CREATE TABLE IF NOT EXISTS` on every start, and t
 `migrate` handles only the addition of columns. A new table in a new version is added by `CREATE TABLE`, but changes or deletions of existing columns are not applied to an existing DB.
 Before updating, look at the diff of `src/db.ts`, and if existing tables change beyond the columns `migrate` adds, do not update to that version unless a migration procedure is given.
 
-Before upgrading to a version where the language and the time zone are chosen with the environment variables `LOCALE` and `TIME_ZONE`: if your deployment runs in Japanese and JST, add `LOCALE=ja` and `TIME_ZONE=Asia/Tokyo` to its environment variables before upgrading.
+If your deployment runs in Japanese and JST, add `LOCALE=ja` and `TIME_ZONE=Asia/Tokyo` to its environment variables before upgrading to a version where the language and the time zone are chosen with the environment variables `LOCALE` and `TIME_ZONE`.
 The defaults are `en` and `UTC`, so if you upgrade without adding them, tool output becomes English and times without an offset are read as UTC.
 After updating, confirm that `locale` and `time_zone` in the `listening` startup log are the values you added.
 
