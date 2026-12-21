@@ -424,6 +424,61 @@ describe('scheduled posts', () => {
   });
 });
 
+describe('download URLs', () => {
+  const target = { mmUserId: 'u1', fileId: 'f1' };
+
+  test('a download URL can be taken once, for the user and file it was made for', () => {
+    const token = store.createDownloadUrl(target)!;
+    expect(store.takeDownloadUrl(token)).toEqual(target);
+    expect(store.takeDownloadUrl(token)).toBeUndefined();
+  });
+
+  test('a download URL cannot be taken after 10 minutes', () => {
+    const token = store.createDownloadUrl(target)!;
+    t += 600_000;
+    expect(store.takeDownloadUrl(token)).toBeUndefined();
+  });
+
+  test('a released download URL can be taken again', () => {
+    const token = store.createDownloadUrl(target)!;
+    store.takeDownloadUrl(token);
+    store.releaseDownloadUrl(token);
+    expect(store.takeDownloadUrl(token)).toEqual(target);
+  });
+
+  test('a user can hold at most 5 unused download URLs apart from upload URLs; taken or expired ones do not count', () => {
+    const tokens = Array.from({ length: 5 }, () => store.createDownloadUrl(target)!);
+    expect(store.createDownloadUrl(target)).toBeUndefined();
+    expect(store.createDownloadUrl({ mmUserId: 'u2', fileId: 'f1' })).toBeDefined();
+    expect(store.createUploadUrl({ mmUserId: 'u1', channelId: 'c1' })).toBeDefined();
+    store.takeDownloadUrl(tokens[0]);
+    expect(store.createDownloadUrl(target)).toBeDefined();
+    t += 600_000;
+    expect(store.createDownloadUrl(target)).toBeDefined();
+  });
+
+  test('the token is not stored in plain text', () => {
+    const token = store.createDownloadUrl(target)!;
+    expect(JSON.stringify(db.prepare('SELECT * FROM download_urls').all())).not.toContain(token);
+  });
+
+  test('revokeUser and purgeCredentials remove download URLs', () => {
+    const a = store.createDownloadUrl(target)!;
+    const b = store.createDownloadUrl({ mmUserId: 'u2', fileId: 'f1' })!;
+    store.revokeUser('u1');
+    expect(store.takeDownloadUrl(a)).toBeUndefined();
+    store.purgeCredentials();
+    expect(store.takeDownloadUrl(b)).toBeUndefined();
+  });
+
+  test('sweep removes expired download URLs', () => {
+    store.createDownloadUrl(target);
+    t += 600_000;
+    store.sweep();
+    expect(db.prepare('SELECT * FROM download_urls').all()).toEqual([]);
+  });
+});
+
 describe('upload URLs and uploaded files', () => {
   const target = { mmUserId: 'u1', channelId: 'c1' };
 

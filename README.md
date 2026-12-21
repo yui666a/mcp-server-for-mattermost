@@ -32,6 +32,7 @@ This project targets the other case:
 | `read_thread` | Read a thread's root and replies, oldest first |
 | `get_post` | Read one post by post ID or permalink URL |
 | `get_file` | Read an attached file; images are returned as a preview image, and text (UTF-8, or Shift_JIS or EUC-JP for csv/tsv/txt/log) as up to its first 10,000 characters |
+| `prepare_download` | Issue a one-time URL for downloading the original bytes of an attached file with `curl`, to a save path the AI chooses; for clients that can run commands on the PC, such as Claude Code and Codex CLI |
 | `search_files` | Find attached files by name with Mattermost search syntax (`from:`, `in:`, `ext:`, ...) |
 | `list_saved_posts` | List the user's saved (flagged) posts, newest first |
 | `search_channels` | Find channels (public, joined private, DMs, group DMs) by name |

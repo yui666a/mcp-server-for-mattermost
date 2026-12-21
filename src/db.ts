@@ -99,6 +99,14 @@ CREATE TABLE IF NOT EXISTS upload_urls (
   used_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS upload_urls_user ON upload_urls (mm_user_id);
+CREATE TABLE IF NOT EXISTS download_urls (
+  token_hash TEXT PRIMARY KEY,
+  mm_user_id TEXT NOT NULL,
+  file_id TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  used_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS download_urls_user ON download_urls (mm_user_id);
 CREATE TABLE IF NOT EXISTS uploaded_files (
   file_id TEXT PRIMARY KEY,
   mm_user_id TEXT NOT NULL,

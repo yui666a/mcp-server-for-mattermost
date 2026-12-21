@@ -1,5 +1,6 @@
 import express from 'express';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { downloadHandler } from './download.ts';
 import { log } from './log.ts';
 import type { MmClient } from './mattermost/client.ts';
 import { checkOrigin, requireBearer, type McpAuth } from './mcp/auth.ts';
@@ -27,6 +28,10 @@ export function createApp(ctx: AppContext): express.Express {
   // Not behind requireBearer or checkOrigin: curl on the user's PC holds no MCP token, so the URL itself is the credential.
   app.post('/mcp/upload/:token', uploadHandler(ctx));
   app.all('/mcp/upload/:token', (_req, res) => { res.set('Allow', 'POST').status(405).json({ error: 'method_not_allowed' }); });
+  // Not letting express answer HEAD with the GET route: it would use up the one-time URL.
+  app.head('/mcp/download/:token', (_req, res) => { res.set('Allow', 'GET').status(405).end(); });
+  app.get('/mcp/download/:token', downloadHandler(ctx));
+  app.all('/mcp/download/:token', (_req, res) => { res.set('Allow', 'GET').status(405).json({ error: 'method_not_allowed' }); });
   app.get('/mcp/healthz', (_req, res) => { res.set('Cache-Control', 'no-store').json({ ok: true }); });
   const guard = [checkOrigin(['https://claude.ai', 'https://claude.com', ...ctx.config.extraOrigins]), requireBearer(ctx.config, ctx.store)];
   app.post('/mcp', ...guard, async (req, res, next) => {
