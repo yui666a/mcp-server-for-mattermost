@@ -10,7 +10,7 @@ import { bodyCutNote, BODY_MAX_CHARS, decodeCursor, encodeCursor, fileLine, form
 import { pageCursor, paginate } from './paging.ts';
 import { mentionsMe, mentionTerms, type MentionUser } from './mentions.ts';
 import { parsePostRef } from './permalink.ts';
-import { Ambiguous, ChannelFetchError, ChannelNotFound, myTeams, NoDirectChannel, resolveChannel, resolveUser, teamNameOf, type ChannelRef, type Mm, type MmChannel, type MmTeam, type ResolvedChannel, type UserRef } from './resolve.ts';
+import { Ambiguous, ChannelFetchError, ChannelNotFound, dmPartnerId, myTeams, NoDirectChannel, resolveChannel, resolveUser, teamNameOf, type ChannelRef, type Mm, type MmChannel, type MmTeam, type ResolvedChannel, type UserRef } from './resolve.ts';
 import { guarded, text, type ToolContext } from './tool.ts';
 import { worded, type Wording } from './tools-send.ts';
 import { parseWhen, whenForm } from './when.ts';
@@ -913,10 +913,11 @@ export function registerReadTools(server: McpServer, ctx: ToolContext): void {
       const mine = await mm.call<MmChannel[]>(uid, 'GET', '/users/me/channels');
       const dms = mine.filter((x) => x.type === 'D');
       // Not giving up on the names as list_my_channels does: a DM is matched by its partner's username, so it would silently drop out of the results.
-      const partners = await usernamesOf(mm, uid, dms.map((x) => x.name.split('__').find((id) => id !== uid) ?? uid));
+      const partners = await usernamesOf(mm, uid, dms.flatMap((x) => dmPartnerId(uid, x.name) ?? []));
       for (const x of mine) {
-        if (x.type === 'D') {
-          const other = partners.get(x.name.split('__').find((id) => id !== uid) ?? uid);
+        const pid = x.type === 'D' ? dmPartnerId(uid, x.name) : undefined;
+        if (pid) {
+          const other = partners.get(pid);
           if (other?.toLowerCase().includes(q)) found.set(x.id, { ...x, label: `@${other}` });
         } else if (x.name.toLowerCase().includes(q) || x.display_name.toLowerCase().includes(q)) found.set(x.id, x);
       }
@@ -953,17 +954,18 @@ export function registerReadTools(server: McpServer, ctx: ToolContext): void {
       const p = paginate(mine.map((x) => ({ ...x, key: { t: x.last_post_at, id: x.id }, updatedAt: x.last_post_at })),
         (a, b) => b.t - a.t || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0), c, per, startedAt);
       const shown = [...p.updated, ...p.body];
-      const other = (x: MmChannel) => x.name.split('__').find((id) => id !== uid) ?? uid;
+      const other = (x: MmChannel) => dmPartnerId(uid, x.name);
       const dms = shown.filter((x) => x.type === 'D');
       // Not failing the list when the partners' names cannot be read: they only label the DMs, which then show the partner's user_id marked as one, as dmLabel gives up.
-      const partners = await usernamesOf(mm, uid, dms.map(other)).catch((e) => {
+      const partners = await usernamesOf(mm, uid, dms.flatMap((x) => other(x) ?? [])).catch((e) => {
         // Not giving up on a call the user aborted: there is no one left to read the list.
         if (!(e instanceof CallAborted) && (e instanceof MmError || e instanceof UpstreamUnavailable)) return new Map<string, string>();
         throw e;
       });
       const line = (x: (typeof shown)[number]) => {
         const team = teamName.get(x.team_id);
-        const label = x.type === 'D' ? dmPartner(partners.get(other(x)), other(x)) : oneLine(x.display_name) || x.name;
+        const pid = x.type === 'D' ? other(x) : undefined;
+        const label = pid ? dmPartner(partners.get(pid), pid) : oneLine(x.display_name) || x.name;
         const where = team ? `${team}/${x.name}` : x.type === 'D' || x.type === 'G' ? label : x.name;
         return msg().read.myChannelRow(where, x.id, x.team_id || undefined, kindOf(x.type), x.last_post_at ? formatTime(x.last_post_at) : undefined, label);
       };
@@ -1086,15 +1088,17 @@ export function registerReadTools(server: McpServer, ctx: ToolContext): void {
       const rows = [...unread, ...[...threads.values()].map((th) => ({ kind: 'thread' as const, th, updatedAt: th.last_reply_at, key: { s: 1, m: 0, t: th.last_reply_at, id: th.id } }))];
       const p = paginate(rows, byUnreadKey, c, per, startedAt);
       const shown = [...p.updated, ...p.body];
-      const other = (x: MmChannel) => x.name.split('__').find((id) => id !== uid) ?? uid;
+      const other = (x: MmChannel) => dmPartnerId(uid, x.name);
       const dmOf = (id: string) => {
         const ch = channels.get(id);
-        return ch?.type === 'D' ? [other(ch)] : [];
+        const pid = ch?.type === 'D' ? other(ch) : undefined;
+        return pid ? [pid] : [];
       };
       const userIds = shown.flatMap((r) => (r.kind === 'thread' ? [...postUserIds(r.th.post), ...dmOf(r.th.post.channel_id)] : dmOf(r.ch.id)));
       const users = await usernamesOf(mm, uid, userIds);
       const where = (x: MmChannel) => {
-        const label = x.type === 'D' ? dmPartner(users.get(other(x)), other(x)) : oneLine(x.display_name || x.name);
+        const pid = x.type === 'D' ? other(x) : undefined;
+        const label = pid ? dmPartner(users.get(pid), pid) : oneLine(x.display_name || x.name);
         const team = teamName.get(x.team_id);
         return { label, path: team ? `${team}/${x.name}` : x.type === 'D' || x.type === 'G' ? label : x.name };
       };
