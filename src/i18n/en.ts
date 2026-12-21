@@ -348,7 +348,7 @@ export const en = {
     issued: 'Issued a download URL. It can be used once, within 10 minutes. Choose where to save the file, and run:',
     curl: (url: string) => `curl -fsS -o '<save path>' ${url}`,
     name: (name: string) => `Suggested file name: ${name} (use this rather than the original name, which the poster chose freely)`,
-    statuses: 'If curl fails: 404 means the URL is used up or expired, so issue a new one; 403 means no permission to the file; 410 means the file was deleted; 429 and 502 can be retried on the same URL after a short wait; 401 means reconnecting the connector and issuing a new URL. If the transfer is cut off midway with no status, the URL is used up: discard the partial file and issue a new URL.',
+    statuses: 'If curl fails: 404 means the URL is used up or expired, so issue a new one; 403 means no permission to the file; 410 means the file was deleted or cannot be read from storage (if it opens on the Mattermost screen, wait a moment and issue a new URL); 429 and 502 can be retried on the same URL after a short wait; 401 means reconnecting the connector and issuing a new URL. If the transfer is cut off midway with no status, the URL is used up: discard the partial file and issue a new URL.',
   },
   schedule: {
     statuses: { pending: 'pending', sending: 'sending', posted: 'posted', failed: 'failed' },

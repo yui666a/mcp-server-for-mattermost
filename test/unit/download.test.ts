@@ -11,7 +11,7 @@ const PDF = Buffer.from('%PDF-1.7 original bytes');
 
 let out: string[];
 let fileCalls: { auth: string | null }[];
-let onFile: () => Response | Promise<Response>;
+let onFile: (req: Request) => Response | Promise<Response>;
 let info: Record<string, unknown>;
 
 beforeEach(() => {
@@ -29,7 +29,7 @@ function setup() {
     const path = new URL(req.url).pathname.replace('/api/v4', '');
     if (req.method === 'GET' && path === `/files/${FILE}`) {
       fileCalls.push({ auth: req.headers.get('authorization') });
-      return onFile();
+      return onFile(req);
     }
     if (req.method === 'GET' && path === `/files/${FILE}/info`) return Response.json(info);
     if (path === '/oauth/access_token') return Response.json({ id: 'api.oauth.get_access_token.refresh_token.app_error' }, { status: 404 });
@@ -124,6 +124,7 @@ describe('GET /mcp/download/:token', () => {
     onFile = () => Response.json({ id: 'app.file_info.get.app_error', message: 'gone' }, { status: 404 });
     const r = await s.req.get(s.url());
     expect(r.status).toBe(410);
+    expect(r.text).toContain('deleted');
     expect(r.text).not.toContain('same URL');
   });
 
@@ -142,7 +143,7 @@ describe('GET /mcp/download/:token', () => {
   });
 });
 
-function rawGet(port: number, path: string, opts: { leaveAfterData?: boolean } = {}) {
+function rawGet(port: number, path: string, opts: { leaveAfterData?: boolean; leaveAfterMs?: number } = {}) {
   return new Promise<{ status?: number; bytes: number; error?: string }>((resolve) => {
     const got: { status?: number; bytes: number; error?: string } = { bytes: 0 };
     const req = httpRequest({ port, path }, (res) => {
@@ -155,6 +156,7 @@ function rawGet(port: number, path: string, opts: { leaveAfterData?: boolean } =
       res.on('close', () => resolve(got));
     });
     req.on('error', (e) => { got.error = (e as NodeJS.ErrnoException).code; resolve(got); });
+    if (opts.leaveAfterMs !== undefined) setTimeout(() => req.destroy(), opts.leaveAfterMs);
     req.end();
   });
 }
@@ -193,9 +195,11 @@ describe('a body that does not come to its end', { timeout: 20_000 }, () => {
     const s = await listen();
     let n = 0;
     onFile = () => new Response(new ReadableStream({ pull: (c) => (n++ === 0 ? c.enqueue(Uint8Array.from([1, 2])) : c.error(new Error('reset'))) }), { headers: { 'content-length': '100' } });
-    const r = await rawGet(s.port, s.url());
+    const url = s.url();
+    const r = await rawGet(s.port, url);
     expect(r.error).toBeDefined();
     await vi.waitFor(() => expect(logged()[0]).toMatchObject({ outcome: 'upstream_failed' }));
+    expect((await rawGet(s.port, url)).status).toBe(404);
   });
 
   test('stops reading from Mattermost when the client leaves midway, logged as client_gone', async () => {
@@ -204,6 +208,17 @@ describe('a body that does not come to its end', { timeout: 20_000 }, () => {
     onFile = () => new Response(new ReadableStream({ start: (c) => c.enqueue(Uint8Array.from([1, 2])), cancel: cancelled }), { headers: { 'content-length': '100' } });
     await rawGet(s.port, s.url(), { leaveAfterData: true });
     await vi.waitFor(() => expect(logged()[0]).toMatchObject({ outcome: 'client_gone' }));
+    await vi.waitFor(() => expect(cancelled).toHaveBeenCalled());
+  });
+
+  test('gives the URL back when the client leaves before Mattermost answers, logged as client_gone', async () => {
+    const s = await listen();
+    onFile = (req) => new Promise((_ok, fail) => req.signal.addEventListener('abort', () => fail(req.signal.reason)));
+    const url = s.url();
+    await rawGet(s.port, url, { leaveAfterMs: 100 });
+    await vi.waitFor(() => expect(logged()[0]).toMatchObject({ outcome: 'client_gone', bytes: 0 }));
+    onFile = () => new Response(PDF);
+    expect((await rawGet(s.port, url)).status).toBe(200);
   });
 });
 
