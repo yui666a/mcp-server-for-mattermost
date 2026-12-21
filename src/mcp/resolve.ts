@@ -152,6 +152,13 @@ export async function resolveChannel(mm: Mm, userId: string, spec: string, opts:
   return found[0];
 }
 
+// Checked for shape and for the caller rather than split on '__': a name of another shape would give any token as the partner's ID.
+export function dmPartnerId(userId: string, name: string): string | undefined {
+  const ids = /^([a-z0-9]{26})__([a-z0-9]{26})$/.exec(name);
+  if (!ids || (ids[1] !== userId && ids[2] !== userId)) return undefined;
+  return ids[1] === userId ? ids[2] : ids[1];
+}
+
 // Not using display_name: Mattermost leaves a DM's empty and puts every member, the caller included, in a group DM's.
 export async function dmLabel(mm: Mm, userId: string, c: MmChannel): Promise<string | undefined> {
   // Given up on rather than failing the tool: the name is only for the output, and Mattermost's display_name is left as it was.
@@ -161,9 +168,8 @@ export async function dmLabel(mm: Mm, userId: string, c: MmChannel): Promise<str
     throw e;
   };
   if (c.type === 'D') {
-    const ids = /^([a-z0-9]{26})__([a-z0-9]{26})$/.exec(c.name ?? '');
-    if (!ids || (ids[1] !== userId && ids[2] !== userId)) return undefined;
-    const other = ids[1] === userId ? ids[2] : ids[1];
+    const other = dmPartnerId(userId, c.name ?? '');
+    if (!other) return undefined;
     const u = await mm.call<UserRef>(userId, 'GET', `/users/${other}`).catch(giveUp);
     return u && `@${u.username}`;
   }

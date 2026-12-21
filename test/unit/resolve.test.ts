@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, onTestFinished, test } from 'vitest';
 import { CallAborted, MmError, RateLimited, Reauthorize, UpstreamUnavailable } from '../../src/mattermost/client.ts';
 import { InputError } from '../../src/mcp/format.ts';
-import { Ambiguous, ChannelFetchError, NoDirectChannel, resolveChannel, resolveUser, type Mm } from '../../src/mcp/resolve.ts';
+import { Ambiguous, ChannelFetchError, dmPartnerId, NoDirectChannel, resolveChannel, resolveUser, type Mm } from '../../src/mcp/resolve.ts';
 
 const ME = 'a'.repeat(26);
 const BOB = 'b'.repeat(26);
@@ -582,5 +582,24 @@ describe('@a,b group DM', () => {
     await expect(resolveChannel(refuse(400, 'api.channel.create_group.bad_user.app_error'), ME, '@bob,dave', { create: true }))
       .rejects.toThrow('Users who cannot be added to a group DM are included.');
     await expect(resolveChannel(refuse(500, 'x'), ME, '@bob,dave', { create: true })).rejects.toMatchObject({ status: 500 });
+  });
+});
+
+describe('dmPartnerId', () => {
+  test('gives the other user of a DM, whichever side of the name the caller is on, and the caller for a DM with oneself', () => {
+    expect(dmPartnerId(ME, dmName)).toBe(BOB);
+    expect(dmPartnerId(ME, `${BOB}__${ME}`)).toBe(BOB);
+    expect(dmPartnerId(ME, `${ME}__${ME}`)).toBe(ME);
+  });
+
+  test.each([
+    ['an ID shorter than 26 characters', `${ME}__bob`],
+    ['an upper case ID', `${ME}__${BOB.toUpperCase()}`],
+    ['another separator', `${ME}_${BOB}`],
+    ['three parts', `${ME}__${BOB}__${BOB}`],
+    ['a name without the caller', `${BOB}__${DM}`],
+    ['an empty name', ''],
+  ])('gives nothing for %s', (_, name) => {
+    expect(dmPartnerId(ME, name)).toBeUndefined();
   });
 });
