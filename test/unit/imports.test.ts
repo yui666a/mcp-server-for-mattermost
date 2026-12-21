@@ -26,8 +26,15 @@ process.stdout.write(JSON.stringify(files.map((file) => {
 function importGraph(root: string): Map<string, string[]> {
   const files = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts')).map((f) => join(root, f));
   const child = spawnSync(process.execPath, ['--experimental-vm-modules', '--input-type=module', '-e', PARSE], { input: JSON.stringify(files), encoding: 'utf8', timeout: 10_000 });
-  const specifiers: string[][] | undefined = child.error || child.status !== 0 ? undefined : JSON.parse(child.stdout);
-  if (specifiers?.length !== files.length) throw new Error(`reading the imports under ${root} failed: ${child.error ?? child.stderr}`);
+  const fail = (why: unknown) => new Error(`reading the imports under ${root} failed: ${why}\n${child.stderr}`);
+  if (child.error || child.status !== 0) throw fail(child.error ?? `exit ${child.status ?? child.signal}`);
+  let specifiers: string[][];
+  try {
+    specifiers = JSON.parse(child.stdout);
+  } catch (e) {
+    throw fail(e);
+  }
+  if (specifiers.length !== files.length) throw fail(`${specifiers.length} results for ${files.length} files`);
   return new Map(files.map((f, i) => [f, specifiers[i].filter((s) => s.startsWith('.')).map((s) => resolve(dirname(f), s))]));
 }
 
