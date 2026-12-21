@@ -1,28 +1,34 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import ts from 'typescript';
 import { afterAll, expect, test } from 'vitest';
 
 const SRC = resolve(import.meta.dirname, '../../src');
 
+// Not parsing in this worker: vm.SourceTextModule exists only under --experimental-vm-modules, and giving that flag to the vitest workers would change every test file.
+const PARSE = `
+import { readFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
+import { SourceTextModule } from 'node:vm';
+const files = JSON.parse(readFileSync(0, 'utf8'));
+process.stdout.write(JSON.stringify(files.map((file) => {
+  try {
+    return new SourceTextModule(stripTypeScriptTypes(readFileSync(file, 'utf8'))).moduleRequests.map((r) => r.specifier);
+  } catch (e) {
+    throw new Error(file + ': ' + e);
+  }
+})));
+`;
+
 // Not skipping `import { type A }` as `import type` is: verbatimModuleSyntax keeps it as `import {}`, which still loads the module.
 // Not counting import(): unless awaited at top level, its target evaluates after the importer finishes, so it cannot read the importer's uninitialized bindings.
-function runtimeImports(file: string): string[] {
-  const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest);
-  const found: string[] = [];
-  for (const s of source.statements) {
-    if (!(ts.isImportDeclaration(s) || ts.isExportDeclaration(s)) || !s.moduleSpecifier || !ts.isStringLiteral(s.moduleSpecifier)) continue;
-    if (ts.isImportDeclaration(s) ? s.importClause?.isTypeOnly : s.isTypeOnly) continue;
-    const spec = s.moduleSpecifier.text;
-    if (spec.startsWith('.')) found.push(resolve(dirname(file), spec));
-  }
-  return found;
-}
-
 function importGraph(root: string): Map<string, string[]> {
   const files = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts')).map((f) => join(root, f));
-  return new Map(files.map((f) => [f, runtimeImports(f)]));
+  const child = spawnSync(process.execPath, ['--experimental-vm-modules', '--input-type=module', '-e', PARSE], { input: JSON.stringify(files), encoding: 'utf8', timeout: 10_000 });
+  const specifiers: string[][] | undefined = child.error || child.status !== 0 ? undefined : JSON.parse(child.stdout);
+  if (specifiers?.length !== files.length) throw new Error(`reading the imports under ${root} failed: ${child.error ?? child.stderr}`);
+  return new Map(files.map((f, i) => [f, specifiers[i].filter((s) => s.startsWith('.')).map((s) => resolve(dirname(f), s))]));
 }
 
 function cyclesOf(graph: Map<string, string[]>, root: string): string[] {
@@ -97,4 +103,9 @@ test('a cycle through imports that load a module is found, and one through impor
   expect(cyclesOf(importGraph(runtime), runtime)).toEqual(['a.ts -> b.ts -> a.ts']);
   const typeOnly = fixture({ 'a.ts': "import { b } from './b.ts'; export type A = number;", 'b.ts': "import type { A } from './a.ts'; export const b = 1;" });
   expect(cyclesOf(importGraph(typeOnly), typeOnly)).toEqual([]);
+});
+
+test('a file that cannot be parsed fails the graph instead of dropping its edges', () => {
+  const dir = fixture({ 'broken.ts': 'import {' });
+  expect(() => importGraph(dir)).toThrow(join(dir, 'broken.ts'));
 });
