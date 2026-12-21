@@ -32,6 +32,7 @@ function setup() {
       return onFile();
     }
     if (req.method === 'GET' && path === `/files/${FILE}/info`) return Response.json(info);
+    if (path === '/oauth/access_token') return Response.json({ id: 'api.oauth.get_access_token.refresh_token.app_error' }, { status: 404 });
     return Response.json({ id: 'app.file_info.get.app_error', message: 'not found' }, { status: 404 });
   });
   ctx.store.putMmCred(UID, 'mm-access', 'mm-refresh');
@@ -107,6 +108,33 @@ describe('GET /mcp/download/:token', () => {
     expect((await get(s, url)).status).toBe(200);
   });
 
+  test('a re-login answers 401 saying to reconnect and issue a new URL, as the re-login has removed the URL', async () => {
+    const s = setup();
+    const url = s.url();
+    onFile = () => Response.json({ id: 'api.context.session_expired.app_error' }, { status: 401 });
+    const r = await s.req.get(url);
+    expect(r.status).toBe(401);
+    expect(r.text).toContain('Reconnect the connector');
+    expect(r.text).toContain('prepare_download');
+    expect(r.text).not.toContain('same URL');
+  });
+
+  test('a file deleted after the URL was issued answers 410, not a status that invites a retry', async () => {
+    const s = setup();
+    onFile = () => Response.json({ id: 'app.file_info.get.app_error', message: 'gone' }, { status: 404 });
+    const r = await s.req.get(s.url());
+    expect(r.status).toBe(410);
+    expect(r.text).not.toContain('same URL');
+  });
+
+  test('passes no Content-Length for a compressed response, whose length fetch does not match to the bytes it decodes', async () => {
+    const s = setup();
+    onFile = () => new Response(PDF, { headers: { 'content-encoding': 'gzip', 'content-length': '5' } });
+    const r = await get(s, s.url());
+    expect(Buffer.from(r.body)).toEqual(PDF);
+    expect(r.headers['content-length']).toBeUndefined();
+  });
+
   test('logs the user, outcome, bytes and time, but not the file', async () => {
     const s = setup();
     await get(s, s.url());
@@ -114,12 +142,15 @@ describe('GET /mcp/download/:token', () => {
   });
 });
 
-function rawGet(port: number, path: string) {
+function rawGet(port: number, path: string, opts: { leaveAfterData?: boolean } = {}) {
   return new Promise<{ status?: number; bytes: number; error?: string }>((resolve) => {
     const got: { status?: number; bytes: number; error?: string } = { bytes: 0 };
     const req = httpRequest({ port, path }, (res) => {
       got.status = res.statusCode;
-      res.on('data', (c: Buffer) => { got.bytes += c.length; });
+      res.on('data', (c: Buffer) => {
+        got.bytes += c.length;
+        if (opts.leaveAfterData) req.destroy();
+      });
       res.on('error', (e) => { got.error = (e as NodeJS.ErrnoException).code ?? e.message; });
       res.on('close', () => resolve(got));
     });
@@ -128,28 +159,51 @@ function rawGet(port: number, path: string) {
   });
 }
 
-describe('a body that stops coming', { timeout: 20_000 }, () => {
+describe('a body that does not come to its end', { timeout: 20_000 }, () => {
   let close: (() => void) | undefined;
   afterEach(() => close?.());
-
-  test('is cut off once no data has moved for the idle limit, and the URL is not given back', async () => {
+  async function listen() {
     const s = setup();
-    onFile = () => new Response(new ReadableStream({ start: (c) => c.enqueue(Uint8Array.from([1, 2, 3])) }), { headers: { 'content-length': '100' } });
     const app = express().get('/mcp/download/:token', downloadHandler({ config: s.config, store: s.store, mm: s.mm, deps: { fetch, now: Date.now } }, 200));
     const server = app.listen(0);
     await new Promise((r) => server.once('listening', r));
     close = () => server.close();
-    const port = (server.address() as AddressInfo).port;
+    return { ...s, port: (server.address() as AddressInfo).port };
+  }
+
+  test.each([
+    ['after some bytes', [Uint8Array.from([1, 2, 3])], 3],
+    ['before the first byte, once Mattermost has answered', [], 0],
+  ])('is cut off once no data has moved for the idle limit %s, and the URL is not given back', async (_, chunks, bytes) => {
+    const s = await listen();
+    onFile = () => new Response(new ReadableStream({ start: (c) => { for (const x of chunks) c.enqueue(x); } }), { headers: { 'content-length': '100' } });
     const url = s.url();
     const started = Date.now();
-    const r = await rawGet(port, url);
+    const r = await rawGet(s.port, url);
     expect(Date.now() - started).toBeLessThan(10_000);
     expect(r.status).toBe(200);
-    expect(r.bytes).toBe(3);
+    expect(r.bytes).toBe(bytes);
     expect(r.error).toBeDefined();
     // Waited for: the server logs after cutting the connection, which the client may see first.
-    await vi.waitFor(() => expect(logged()[0]).toMatchObject({ outcome: 'stalled', bytes: 3 }));
-    expect((await rawGet(port, url)).status).toBe(404);
+    await vi.waitFor(() => expect(logged()[0]).toMatchObject({ outcome: 'stalled', bytes }));
+    expect((await rawGet(s.port, url)).status).toBe(404);
+  });
+
+  test('is cut off when Mattermost fails midway, logged as upstream_failed', async () => {
+    const s = await listen();
+    let n = 0;
+    onFile = () => new Response(new ReadableStream({ pull: (c) => (n++ === 0 ? c.enqueue(Uint8Array.from([1, 2])) : c.error(new Error('reset'))) }), { headers: { 'content-length': '100' } });
+    const r = await rawGet(s.port, s.url());
+    expect(r.error).toBeDefined();
+    await vi.waitFor(() => expect(logged()[0]).toMatchObject({ outcome: 'upstream_failed' }));
+  });
+
+  test('stops reading from Mattermost when the client leaves midway, logged as client_gone', async () => {
+    const s = await listen();
+    const cancelled = vi.fn();
+    onFile = () => new Response(new ReadableStream({ start: (c) => c.enqueue(Uint8Array.from([1, 2])), cancel: cancelled }), { headers: { 'content-length': '100' } });
+    await rawGet(s.port, s.url(), { leaveAfterData: true });
+    await vi.waitFor(() => expect(logged()[0]).toMatchObject({ outcome: 'client_gone' }));
   });
 });
 
@@ -186,6 +240,8 @@ describe('prepare_download', () => {
     ['a name with a leading dash', '-rf.pdf', 'rf.pdf'],
     ['a name with shell quotes and a dollar sign', "a'b\"c`d$e.pdf", 'a_b_c_d_e.pdf'],
     ['a name with control characters', 'a\nb\tc.pdf', 'a_b_c.pdf'],
+    ['a name with a right-to-left override and a line separator', 'invoice\u202Efdp.exe\u2028x', 'invoice_fdp.exe_x'],
+    ['a name with characters Windows refuses', 'a:b*c?d<e>f|g.pdf', 'a_b_c_d_e_f_g.pdf'],
   ])('suggests a file name with %s made safe for a shell path', async (_, name, safe) => {
     const s = setup();
     info = { ...info, name };
@@ -215,11 +271,15 @@ describe('prepare_download', () => {
     expect(r.text).toContain('5 download URL(s) that are not used yet');
   });
 
+  test('is annotated as prepare_upload is, not as read-only: it issues a URL with which anyone can take the file', async () => {
+    const t = (await rpc(setup(), 'tools/list')).tools.find((x: { name: string }) => x.name === 'prepare_download');
+    expect(t.annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: false });
+  });
+
   test('the description tells clients that cannot run commands to download from the Mattermost screen', async () => {
     const s = setup();
     const r = await rpc(s, 'tools/list');
     const t = r.tools.find((x: { name: string }) => x.name === 'prepare_download');
     expect(t.description).toContain('Mattermost screen');
-    expect(t.annotations.readOnlyHint).toBe(true);
   });
 });

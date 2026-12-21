@@ -1,5 +1,5 @@
 import type { McpServer, ToolCallback } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import type { CallToolResult, ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { CallAborted, MmError, UpstreamUnavailable, type MmClient } from '../mattermost/client.ts';
 import { MAX_OPEN_DOWNLOAD_URLS } from '../store.ts';
@@ -59,7 +59,7 @@ function imageType(b: Uint8Array): string | undefined {
 
 // Not the name as given: the poster chose it, and the AI puts it into a shell command.
 export const safeFileName = (name: string, fileId: string): string =>
-  name.replace(/[/\\\p{Cc}'"`$]/gu, '_').replace(/^[-.]+/, '') || fileId;
+  name.replace(/[/\\\p{Cc}\p{Cf}\p{Zl}\p{Zp}'"`$:*?<>|]/gu, '_').replace(/^[-.]+/, '') || fileId;
 
 type Decoded = { text: string; encoding: string; guessed: boolean; cutTail: boolean };
 const KANA = /[\u3041-\u3096\u30a1-\u30fa]/;
@@ -499,8 +499,8 @@ export function registerReadTools(server: McpServer, ctx: ToolContext): void {
   const uid = ctx.mmUserId;
   const base = ctx.cfg.mmBrowserUrl;
 
-  function tool<S extends z.ZodRawShape>(name: string, description: string, inputSchema: S, fn: (args: z.infer<z.ZodObject<S>>, mm: ReadMm) => Promise<string | CallToolResult>) {
-    server.registerTool(name, { description, inputSchema, annotations: { readOnlyHint: true } },
+  function tool<S extends z.ZodRawShape>(name: string, description: string, inputSchema: S, fn: (args: z.infer<z.ZodObject<S>>, mm: ReadMm) => Promise<string | CallToolResult>, annotations: ToolAnnotations = { readOnlyHint: true }) {
+    server.registerTool(name, { description, inputSchema, annotations },
       guarded(ctx, name, async (args: z.infer<z.ZodObject<S>>, extra: { signal: AbortSignal }) => {
         const mm: ReadMm = { call: (u, m, p, b) => ctx.mm.call(u, m, p, b, extra.signal), callBytes: (u, p, _s, o) => ctx.mm.callBytes(u, p, extra.signal, o) };
         const r = await fn(args, mm);
@@ -892,7 +892,8 @@ export function registerReadTools(server: McpServer, ctx: ToolContext): void {
         msg().download.name(safeFileName(f.name, file_id)),
         msg().download.statuses,
       ].join('\n');
-    });
+    // Not read-only though nothing changes in Mattermost: the URL lets anyone who sees it take the file, so a client should ask first, as for prepare_upload.
+    }, { readOnlyHint: false, destructiveHint: false, idempotentHint: false });
 
   tool('search_channels', msg().descriptions.searchChannels,
     { query: z.string().min(1), limit: limitArg(20, 50), cursor: cursorArg() },
