@@ -61,6 +61,13 @@ test('LOCALE takes ja and TIME_ZONE takes an IANA name', () => {
   expect(c.timeZone).toBe('Asia/Tokyo');
 });
 
+test.each([
+  ['utc', 'UTC'], ['Etc/UTC', 'UTC'], ['Etc/GMT', 'UTC'], ['GMT0', 'UTC'], ['Etc/Zulu', 'UTC'], ['+00:00', 'UTC'],
+  ['asia/tokyo', 'Asia/Tokyo'], ['Europe/London', 'Europe/London'],
+])('TIME_ZONE %s is taken as %s', (given, zone) => {
+  expect(loadConfig({ ...base, TIME_ZONE: given }).timeZone).toBe(zone);
+});
+
 test('an unknown LOCALE or TIME_ZONE fails at startup', () => {
   expect(() => loadConfig({ ...base, LOCALE: 'fr' })).toThrow('LOCALE must be en or ja');
   expect(() => loadConfig({ ...base, TIME_ZONE: 'Mars/Olympus' })).toThrow('TIME_ZONE must be an IANA time zone name');
