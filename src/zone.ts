@@ -9,7 +9,9 @@ export function zoneOf(v: string | undefined): string {
     throw new Error('TIME_ZONE must be an IANA time zone name');
   }
   // Not resolvedOptions alone: it leaves +00:00 as is, and the ECMA-402 time zone canonicalization proposal has it keep the other names of UTC too.
-  return UTC_NAMES.test(tz) ? 'UTC' : tz;
+  if (UTC_NAMES.test(tz)) return 'UTC';
+  // Not tz for every name: it also turns the current name of a zone into an old one (Asia/Kolkata into Asia/Calcutta).
+  return tz.toLowerCase() === v.toLowerCase() ? tz : v;
 }
 
 let current = 'UTC';

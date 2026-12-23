@@ -64,6 +64,7 @@ test('LOCALE takes ja and TIME_ZONE takes an IANA name', () => {
 test.each([
   ['utc', 'UTC'], ['Etc/UTC', 'UTC'], ['Etc/GMT', 'UTC'], ['GMT0', 'UTC'], ['Etc/Zulu', 'UTC'], ['+00:00', 'UTC'],
   ['asia/tokyo', 'Asia/Tokyo'], ['Europe/London', 'Europe/London'],
+  ['Asia/Kolkata', 'Asia/Kolkata'], ['Europe/Kyiv', 'Europe/Kyiv'],
 ])('TIME_ZONE %s is taken as %s', (given, zone) => {
   expect(loadConfig({ ...base, TIME_ZONE: given }).timeZone).toBe(zone);
 });
