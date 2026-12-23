@@ -12,7 +12,7 @@ class Stalled extends Error {
   name = 'Stalled';
 }
 
-// Not 502 for every refusal: curl -f shows only the status, so a lost permission or a deleted file has to read as one.
+// Not 502 for every refusal: curl -f shows only the status, so a lost permission or a file that cannot be read has to read as one.
 const statusOf = (e: unknown): number => {
   if (e instanceof Reauthorize) return 401;
   if (e instanceof RateLimited) return 429;
@@ -21,7 +21,8 @@ const statusOf = (e: unknown): number => {
   return 502;
 };
 
-// Not offering the same URL again after a re-login, which has removed it, nor for a deleted file.
+// Not offering the same URL again after a re-login, which has removed it.
+// Not the failure text for a 410 either: it only offers the same URL, while the file may be gone for good as well as unreadable for a moment.
 const failedText = (e: unknown, status: number): string => {
   if (e instanceof Reauthorize) return msg().download.reauthorize;
   if (status === 410) return msg().download.gone;
