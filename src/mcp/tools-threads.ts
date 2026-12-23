@@ -6,7 +6,7 @@ import { msg } from '../i18n/index.ts';
 import { idArg } from './args.ts';
 import { formatPost, formatTime, InputError, postUserIds, type MmPost } from './format.ts';
 import { pageCursor, paginate } from './paging.ts';
-import { myTeams, type Mm, type MmChannel } from './resolve.ts';
+import { dmPartnerId, myTeams, type Mm, type MmChannel } from './resolve.ts';
 import { guarded, text, type ToolContext } from './tool.ts';
 import { POST_WORDING } from './tools-save-pin.ts';
 import { worded } from './tools-send.ts';
@@ -77,10 +77,11 @@ export function registerThreadTools(server: McpServer, ctx: ToolContext): void {
       const rows = threads.map((th) => ({ th, updatedAt: th.last_reply_at, key: { t: th.last_reply_at, id: th.id } }));
       const p = paginate(rows, newestReplyFirst, c, per, startedAt);
       const shown = [...p.updated, ...p.body];
-      const other = (x: MmChannel) => x.name.split('__').find((id) => id !== uid) ?? uid;
+      const other = (x: MmChannel) => dmPartnerId(uid, x.name);
       const dmOf = (id: string) => {
         const ch = channels.get(id);
-        return ch?.type === 'D' ? [other(ch)] : [];
+        const pid = ch?.type === 'D' ? other(ch) : undefined;
+        return pid ? [pid] : [];
       };
       const userIds = shown.flatMap((r) => [...postUserIds(r.th.post), ...dmOf(r.th.post.channel_id)]);
       const users = await usernamesOf(mm, uid, userIds);
@@ -88,7 +89,8 @@ export function registerThreadTools(server: McpServer, ctx: ToolContext): void {
       const line = ({ th }: (typeof rows)[number]): string => {
         const ch = channels.get(th.post.channel_id);
         const team = ch && teamName.get(ch.team_id);
-        const label = ch && (ch.type === 'D' ? dmPartner(users.get(other(ch)), other(ch)) : ch.display_name || ch.name);
+        const pid = ch?.type === 'D' ? other(ch) : undefined;
+        const label = ch && (pid ? dmPartner(users.get(pid), pid) : ch.display_name || ch.name);
         const at = ch ? channelInline({ id: ch.id, name: ch.name, displayName: label ?? '', teamId: ch.team_id, teamName: team ?? '', archived: !!ch.delete_at }) : `channel_id: ${th.post.channel_id}`;
         posts.push(th.post);
         return [

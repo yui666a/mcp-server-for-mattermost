@@ -24,7 +24,7 @@ afterEach(() => {
   setLocale('en');
 });
 
-function setup() {
+function setup(me = 'u1') {
   const ctx = makeApp({}, async (input, init) => {
     const req = new Request(input, init);
     const path = new URL(req.url).pathname.replace('/api/v4', '');
@@ -37,12 +37,12 @@ function setup() {
     return out instanceof Response ? out : Response.json(out);
   });
   const code = ctx.store.createCode({
-    mmUserId: 'u1', clientId: 'c1', redirectUri: 'http://localhost:1/cb', codeChallenge: 'ch', resource: ctx.config.resource, scope: 'mattermost',
+    mmUserId: me, clientId: 'c1', redirectUri: 'http://localhost:1/cb', codeChallenge: 'ch', resource: ctx.config.resource, scope: 'mattermost',
   });
   const rec = ctx.store.consumeCode(code);
   if (typeof rec !== 'object') throw new Error('code not consumed');
-  const { accessToken } = ctx.store.createGrant({ mmUserId: 'u1', clientId: 'c1', scope: 'mattermost', resource: ctx.config.resource, fromCodeHash: rec.codeHash });
-  ctx.store.putMmCred('u1', 'mm-access', 'mm-refresh');
+  const { accessToken } = ctx.store.createGrant({ mmUserId: me, clientId: 'c1', scope: 'mattermost', resource: ctx.config.resource, fromCodeHash: rec.codeHash });
+  ctx.store.putMmCred(me, 'mm-access', 'mm-refresh');
   const post = (name: string, args: Record<string, unknown>) => ctx.req.post('/mcp')
     .set({ authorization: `Bearer ${accessToken}`, accept: 'application/json, text/event-stream', 'content-type': 'application/json' })
     .send(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }));
@@ -650,8 +650,9 @@ test('search_channels puts the name, not the display name, at the head of a chan
 });
 
 test('search_channels looks up the partners of more than 1,000 DMs in calls of at most 1,000 ids, and matches a DM of either call', async () => {
+  const U1 = 'u'.repeat(25) + '1';
   const partner = (i: number) => `p${String(i).padStart(25, '0')}`;
-  const dms = Array.from({ length: 1001 }, (_, i) => ({ id: `d${String(i).padStart(25, '0')}`, type: 'D', name: `u1__${partner(i)}`, display_name: '', team_id: '' }));
+  const dms = Array.from({ length: 1001 }, (_, i) => ({ id: `d${String(i).padStart(25, '0')}`, type: 'D', name: [U1, partner(i)].sort().join('__'), display_name: '', team_id: '' }));
   const asked: string[][] = [];
   routes = {
     'GET /users/me/teams': () => [{ id: 't'.repeat(26), name: 'team-a' }],
@@ -659,20 +660,41 @@ test('search_channels looks up the partners of more than 1,000 DMs in calls of a
     'GET /users/me/channels': () => dms,
     'POST /users/ids': () => { const ids = bodies['/users/ids'] as string[]; asked.push(ids); return ids.map((x) => ({ id: x, username: `name-${x}` })); },
   };
-  const out = await setup()('search_channels', { query: `name-${partner(1000)}` });
+  const out = await setup(U1)('search_channels', { query: `name-${partner(1000)}` });
   expect(asked.map((x) => x.length)).toEqual([1000, 1]);
   expect(out).toContain(`@name-${partner(1000)}`);
-  expect(await setup()('search_channels', { query: `name-${partner(0)}` })).toContain(`@name-${partner(0)}`);
+  expect(await setup(U1)('search_channels', { query: `name-${partner(0)}` })).toContain(`@name-${partner(0)}`);
 });
 
 test('search_channels fails rather than leaving the DMs out when their partners cannot be read', async () => {
+  const U1 = 'u'.repeat(25) + '1';
+  const U2 = 'u'.repeat(25) + '2';
   routes = {
     'GET /users/me/teams': () => [{ id: 't'.repeat(26), name: 'team-a' }],
     [`POST /teams/${'t'.repeat(26)}/channels/search`]: () => [],
-    'GET /users/me/channels': () => [{ id: 'd'.repeat(26), type: 'D', name: 'u1__u2', display_name: '', team_id: '' }],
+    'GET /users/me/channels': () => [{ id: 'd'.repeat(26), type: 'D', name: `${U1}__${U2}`, display_name: '', team_id: '' }],
     'POST /users/ids': () => new Response('oops', { status: 503 }),
   };
-  expect(await setup()('search_channels', { query: 'bob' }, true)).toContain('Cannot connect to Mattermost for the moment');
+  expect(await setup(U1)('search_channels', { query: 'bob' }, true)).toContain('Cannot connect to Mattermost for the moment');
+});
+
+test('search_channels matches a DM whose name is not two user IDs with the caller by its name or display name, without asking for its partner', async () => {
+  const U1 = 'u'.repeat(25) + '1';
+  const BAD = 'v'.repeat(26);
+  const BAD2 = 'w'.repeat(26);
+  routes = {
+    'GET /users/me/teams': () => [{ id: 't'.repeat(26), name: 'team-a' }],
+    [`POST /teams/${'t'.repeat(26)}/channels/search`]: () => [],
+    'GET /users/me/channels': () => [
+      { id: BAD, type: 'D', name: 'xx__yy', display_name: '', team_id: '' },
+      { id: BAD2, type: 'D', name: `${U1}__yy`, display_name: 'Planning', team_id: '' },
+    ],
+  };
+  const call = setup(U1);
+  expect(await call('search_channels', { query: 'xx' })).toContain(`- xx__yy (channel_id: ${BAD}, type: DM, display name: xx__yy)`);
+  expect(await call('search_channels', { query: 'plan' })).toContain(`- ${U1}__yy (channel_id: ${BAD2}, type: DM, display name: Planning)`);
+  expect(await call('search_channels', { query: 'zz' })).not.toContain('channel_id');
+  expect(hits).not.toContain('POST /users/ids');
 });
 
 test('search_users notes the 100-result cap', async () => {
@@ -806,6 +828,8 @@ describe('get_post', () => {
 });
 
 describe('list_my_channels', () => {
+  const U1 = 'u'.repeat(25) + '1';
+  const U2 = 'u'.repeat(25) + '2';
   const T = 't'.repeat(26);
   const GONE = 'x'.repeat(26);
   const PUB = 'a'.repeat(26);
@@ -819,13 +843,13 @@ describe('list_my_channels', () => {
     { id: ORPHAN, type: 'O', name: 'lost', display_name: 'Lost', team_id: GONE, last_post_at: 1000 },
     { id: TIE, type: 'O', name: 'tie', display_name: 'Tie', team_id: T, last_post_at: 2000 },
     { id: PRIV, type: 'P', name: 'secret', display_name: 'Secret', team_id: T, last_post_at: 2000 },
-    { id: DM, type: 'D', name: 'u1__u2', display_name: '', team_id: '', last_post_at: 2500 },
+    { id: DM, type: 'D', name: `${U1}__${U2}`, display_name: '', team_id: '', last_post_at: 2500 },
     { id: PUB, type: 'O', name: 'town', display_name: 'Town', team_id: T, last_post_at: Date.UTC(2026, 9, 1, 20, 4, 5) },
   ];
   const base = () => ({
     'GET /users/me/channels': () => channels(),
     'GET /users/me/teams': () => [{ id: T, name: 'team-a' }],
-    'POST /users/ids': () => [{ id: 'u2', username: 'bob' }],
+    'POST /users/ids': () => [{ id: U2, username: 'bob' }],
   });
   const order = (out: string) => [...out.matchAll(/channel_id: ([a-z]{26})/g)].map((m) => m[1]);
   const cursorIn = (out: string) => /next_cursor: (\S+)/.exec(out)?.[1];
@@ -835,7 +859,7 @@ describe('list_my_channels', () => {
       { id: PUB, type: 'O', name: 'town', display_name: 'To\nwn', team_id: T, last_post_at: 1 },
       { id: GM, type: 'G', name: 'gm-name', display_name: 'alice,\u2028bob', team_id: '', last_post_at: 0 },
     ] };
-    const out = await setup()('list_my_channels', {});
+    const out = await setup(U1)('list_my_channels', {});
     expect(out).toContain(`- team-a/town (channel_id: ${PUB}, team_id: ${T}, type: public, last post: `);
     expect(out).toContain(', display name: To wn)');
     expect(out).toContain(`- alice, bob (channel_id: ${GM}, type: group DM, last post: none, display name: alice, bob)`);
@@ -843,23 +867,23 @@ describe('list_my_channels', () => {
 
   test.each([[503, 'oops'], [403, '{"id":"api.context.permissions.app_error"}']])('still lists the channels, a DM as one with an unknown username and the partner\'s user_id, when the partners\' names cannot be read (%i)', async (status, body) => {
     routes = { ...base(), 'POST /users/ids': () => new Response(body, { status }) };
-    const out = await setup()('list_my_channels', {});
-    expect(out).toContain(`- unknown user name (user_id: u2) (channel_id: ${DM}, `);
-    expect(out).not.toContain('@u2');
+    const out = await setup(U1)('list_my_channels', {});
+    expect(out).toContain(`- unknown user name (user_id: ${U2}) (channel_id: ${DM}, `);
+    expect(out).not.toContain(`@${U2}`);
     expect(out).toContain('- team-a/town');
   });
 
   test('shows a DM whose partner the user lookup leaves out as one with an unknown username, and a DM with oneself by one\'s own name', async () => {
     routes = { ...base(), 'POST /users/ids': () => [] };
-    expect(await setup()('list_my_channels', {})).toContain(`- unknown user name (user_id: u2) (channel_id: ${DM}, `);
+    expect(await setup(U1)('list_my_channels', {})).toContain(`- unknown user name (user_id: ${U2}) (channel_id: ${DM}, `);
     const SELF = 's'.repeat(26);
-    routes = { ...base(), 'GET /users/me/channels': () => [{ id: SELF, type: 'D', name: 'u1__u1', display_name: '', team_id: '', last_post_at: 2500 }], 'POST /users/ids': () => [{ id: 'u1', username: 'alice' }] };
-    expect(await setup()('list_my_channels', {})).toContain(`- @alice (channel_id: ${SELF}, `);
+    routes = { ...base(), 'GET /users/me/channels': () => [{ id: SELF, type: 'D', name: `${U1}__${U1}`, display_name: '', team_id: '', last_post_at: 2500 }], 'POST /users/ids': () => [{ id: U1, username: 'alice' }] };
+    expect(await setup(U1)('list_my_channels', {})).toContain(`- @alice (channel_id: ${SELF}, `);
   });
 
   test('stops rather than giving up on the partners\' names when the client goes away', async () => {
     routes = { ...base(), 'POST /users/ids': (req) => new Promise((_, fail) => req.signal.addEventListener('abort', () => fail(req.signal.reason))) };
-    const pending = setup().post('list_my_channels', {});
+    const pending = setup(U1).post('list_my_channels', {});
     void pending.then(() => undefined, () => undefined);
     await vi.waitFor(() => expect(hits).toContain('POST /users/ids'));
     pending.abort();
@@ -869,12 +893,12 @@ describe('list_my_channels', () => {
 
   test('fails on a rate limit while reading the partners\' names, as dmLabel does', async () => {
     routes = { ...base(), 'POST /users/ids': () => new Response(null, { status: 429, headers: { 'x-ratelimit-reset': '7' } }) };
-    expect(await setup()('list_my_channels', {}, true)).toContain('Too many calls');
+    expect(await setup(U1)('list_my_channels', {}, true)).toContain('Too many calls');
   });
 
   test('lists every channel the user is in, newest post first (ties by channel_id), with team, name, kind, ids and the last post time', async () => {
     routes = base();
-    const out = await setup()('list_my_channels', {});
+    const out = await setup(U1)('list_my_channels', {});
     expect(order(out)).toEqual([PUB, DM, PRIV, TIE, ORPHAN, GM]);
     expect(out).toContain(`- team-a/town (channel_id: ${PUB}, team_id: ${T}, type: public, last post: 2026-10-01T20:04:05Z | 2026-10-02T05:04:05+09:00, display name: Town)`);
     expect(out).toMatch(new RegExp(`- team-a/secret \\(channel_id: ${PRIV}, team_id: ${T}, type: private, last post: [^,]+, display name: Secret\\)`));
@@ -884,21 +908,21 @@ describe('list_my_channels', () => {
 
   test('names a DM by the other user and a group DM by its display name, without a team', async () => {
     routes = base();
-    const out = await setup()('list_my_channels', {});
-    expect(bodies['/users/ids']).toEqual(['u2']);
+    const out = await setup(U1)('list_my_channels', {});
+    expect(bodies['/users/ids']).toEqual([U2]);
     expect(out).toMatch(new RegExp(`- @bob \\(channel_id: ${DM}, type: DM, last post: [^,]+, display name: @bob\\)`));
     expect(out).toContain(`- alice, bob, carol (channel_id: ${GM}, type: group DM, last post: none, display name: alice, bob, carol)`);
   });
 
   test('shows only the team_id when the team name cannot be looked up', async () => {
     routes = base();
-    const out = await setup()('list_my_channels', {});
+    const out = await setup(U1)('list_my_channels', {});
     expect(out).toMatch(new RegExp(`- lost \\(channel_id: ${ORPHAN}, team_id: ${GONE}, type: public, last post: [^,]+, display name: Lost\\)`));
   });
 
   test('filters by types', async () => {
     routes = base();
-    const call = setup();
+    const call = setup(U1);
     expect(order(await call('list_my_channels', { types: ['private'] }))).toEqual([PRIV]);
     expect(order(await call('list_my_channels', { types: ['dm', 'group_dm'] }))).toEqual([DM, GM]);
     expect(hits.filter((h) => h === 'POST /users/ids')).toHaveLength(1);
@@ -906,7 +930,7 @@ describe('list_my_channels', () => {
 
   test('a cursor keeps the types and the page size of the first call, ignoring the arguments', async () => {
     routes = base();
-    const call = setup();
+    const call = setup(U1);
     const first = await call('list_my_channels', { types: ['public'], limit: 1 });
     expect(order(first)).toEqual([PUB]);
     const second = await call('list_my_channels', { types: ['dm'], limit: 50, cursor: cursorIn(first) });
@@ -918,7 +942,7 @@ describe('list_my_channels', () => {
 
   test('a later page first lists the channels updated since the previous page', async () => {
     routes = base();
-    const call = setup();
+    const call = setup(U1);
     const first = await call('list_my_channels', { limit: 2 });
     const now = Date.now();
     routes['GET /users/me/channels'] = () => channels().map((c) => (c.id === TIE ? { ...c, last_post_at: now } : c));
@@ -930,7 +954,7 @@ describe('list_my_channels', () => {
 
   test('when the updated channels do not fit in the page, says how many are left and asks to start over instead of giving a cursor', async () => {
     routes = base();
-    const call = setup();
+    const call = setup(U1);
     const first = await call('list_my_channels', { limit: 1 });
     const now = Date.now();
     routes['GET /users/me/channels'] = () => channels().map((c) => (c.id === TIE || c.id === GM ? { ...c, last_post_at: now } : c));
@@ -942,9 +966,23 @@ describe('list_my_channels', () => {
     expect(second).not.toContain('(No more results)');
   });
 
+  test('shows a DM whose name is not two user IDs with the caller by its display name, or else its name, without asking for its partner', async () => {
+    const BAD = 'v'.repeat(26);
+    const BAD2 = 'w'.repeat(26);
+    routes = { ...base(), 'GET /users/me/channels': () => [
+      ...channels(),
+      { id: BAD, type: 'D', name: 'xx__yy', display_name: '', team_id: '', last_post_at: 2 },
+      { id: BAD2, type: 'D', name: `${U1}__yy`, display_name: 'X', team_id: '', last_post_at: 1 },
+    ] };
+    const out = await setup(U1)('list_my_channels', {});
+    expect(bodies['/users/ids']).toEqual([U2]);
+    expect(out).toMatch(new RegExp(`- xx__yy \\(channel_id: ${BAD}, type: DM, [^\\n]*display name: xx__yy\\)`));
+    expect(out).toMatch(new RegExp(`- X \\(channel_id: ${BAD2}, type: DM, [^\\n]*display name: X\\)`));
+  });
+
   test('rejects a cursor from another tool', async () => {
     routes = base();
-    const out = await setup()('list_my_channels', { cursor: Buffer.from(JSON.stringify({ offset: 0, per_page: 20 })).toString('base64url') }, true);
+    const out = await setup(U1)('list_my_channels', { cursor: Buffer.from(JSON.stringify({ offset: 0, per_page: 20 })).toString('base64url') }, true);
     expect(out).toBe('The cursor is invalid. Pass next_cursor from the previous output as it is.');
   });
 });
@@ -1225,6 +1263,9 @@ describe('get_user', () => {
 });
 
 describe('get_unreads', () => {
+  const U1 = 'u'.repeat(25) + '1';
+  const U2 = 'u'.repeat(25) + '2';
+  const U3 = 'u'.repeat(25) + '3';
   const T1 = '1'.repeat(26);
   const T2 = '2'.repeat(26);
   const QUIET = 'a'.repeat(26);
@@ -1248,7 +1289,7 @@ describe('get_unreads', () => {
     ch(MENTIONED, 'mentioned', { total_msg_count: 2, total_msg_count_root: 2, last_post_at: 500, last_root_post_at: 500 }),
     ch(MUTED, 'muted', { total_msg_count: 3, total_msg_count_root: 3, last_post_at: 7000, last_root_post_at: 7000 }),
     ch(MUTED_MENTION, 'muted-mention', { total_msg_count: 3, total_msg_count_root: 3, last_post_at: 600, last_root_post_at: 600 }),
-    ch(DM, 'u1__u2', { team_id: '', type: 'D', display_name: '', total_msg_count: 1, total_msg_count_root: 1, last_post_at: 400, last_root_post_at: 400 }),
+    ch(DM, `${U1}__${U2}`, { team_id: '', type: 'D', display_name: '', total_msg_count: 1, total_msg_count_root: 1, last_post_at: 400, last_root_post_at: 400 }),
   ];
   const mem = (channel_id: string, o: Record<string, unknown> = {}) => ({
     channel_id, msg_count: 0, msg_count_root: 0, mention_count: 0, mention_count_root: 0, notify_props: { mark_unread: 'all' }, ...o,
@@ -1265,19 +1306,19 @@ describe('get_unreads', () => {
   ];
   const thread = (id: string, channel_id: string, last_reply_at: number, o: Record<string, unknown> = {}) => ({
     id, last_reply_at, reply_count: 3, unread_replies: 2, unread_mentions: 0,
-    post: { id, user_id: 'u2', channel_id, root_id: '', message: `root ${id[0]}`, create_at: 100 }, ...o,
+    post: { id, user_id: U2, channel_id, root_id: '', message: `root ${id[0]}`, create_at: 100 }, ...o,
   });
   const threadPage = (threads: unknown[], total = threads.length) => ({ total: 999, total_unread_threads: total, total_unread_mentions: 0, threads });
-  const pref = (value?: string) => () => (value ? { user_id: 'u1', category: 'display_settings', name: 'collapsed_reply_threads', value }
+  const pref = (value?: string) => () => (value ? { user_id: U1, category: 'display_settings', name: 'collapsed_reply_threads', value }
     : Response.json({ id: 'app.preference.get.app_error', message: 'm', status_code: 400 }, { status: 400 }));
   const base = (crt = 'always_on'): Record<string, Route> => ({
     'GET /config/client': () => ({ CollapsedThreads: crt }),
     'GET /users/me/channels': () => channels(),
     'GET /users/me/channel_members': () => members(),
     'GET /users/me/teams': () => [{ id: T1, name: 'team-a' }, { id: T2, name: 'team-b' }],
-    [`GET /users/u1/teams/${T1}/threads`]: () => threadPage([thread(TH1, OLD, 5000, { unread_mentions: 1 }), thread(TH_DM, DM, 4000)]),
-    [`GET /users/u1/teams/${T2}/threads`]: () => threadPage([thread(TH2, NEW, 6000), thread(TH_DM, DM, 4000)]),
-    'POST /users/ids': () => [{ id: 'u2', username: 'bob' }],
+    [`GET /users/${U1}/teams/${T1}/threads`]: () => threadPage([thread(TH1, OLD, 5000, { unread_mentions: 1 }), thread(TH_DM, DM, 4000)]),
+    [`GET /users/${U1}/teams/${T2}/threads`]: () => threadPage([thread(TH2, NEW, 6000), thread(TH_DM, DM, 4000)]),
+    'POST /users/ids': () => [{ id: U2, username: 'bob' }],
   });
   const order = (out: string) => [...out.matchAll(/^(?:- .*?channel_id: |--- post_id: )([a-z0-9]{26})/gm)].map((m) => m[1]);
   const cursorIn = (out: string) => /next_cursor: (\S+)/.exec(out)?.[1];
@@ -1295,7 +1336,7 @@ describe('get_unreads', () => {
       routes = { ...base(server), 'GET /users/me/preferences/display_settings/name/collapsed_reply_threads': pref(user) };
       hits = [];
       urls = [];
-      const out = await setup()('get_unreads', {});
+      const out = await setup(U1)('get_unreads', {});
       expect(out.split('\n')[0], `${server}/${user}`).toBe(`Collapsed threads (CRT): ${expected}`);
       expect(hits.includes('GET /users/me/preferences/display_settings/name/collapsed_reply_threads'), server).toBe(server.startsWith('default_'));
       expect(urls).toContain('GET /config/client?format=old');
@@ -1312,18 +1353,18 @@ describe('get_unreads', () => {
     const asked: string[][] = [];
     routes = {
       ...base(),
-      [`GET /users/u1/teams/${T1}/threads`]: () => threadPage(many),
-      [`GET /users/u1/teams/${T2}/threads`]: () => threadPage([]),
+      [`GET /users/${U1}/teams/${T1}/threads`]: () => threadPage(many),
+      [`GET /users/${U1}/teams/${T2}/threads`]: () => threadPage([]),
       'POST /users/ids': () => { const ids = bodies['/users/ids'] as string[]; asked.push(ids); return ids.map((x) => ({ id: x, username: `n${x}` })); },
     };
-    const out = await setup()('get_unreads', { limit: 100 });
+    const out = await setup(U1)('get_unreads', { limit: 100 });
     expect(asked.map((x) => x.length)).toEqual([1000, 51]);
     for (const x of asked[1]) expect(out).toContain(`@n${x}`);
   });
 
   test('puts the counts before a display name written as fake counts', async () => {
     routes = { ...base(), 'GET /users/me/channels': () => channels().map((x) => (x.id === OLD ? { ...x, display_name: 'x) unread: 0, mentions: 0' } : x)) };
-    expect(await setup()('get_unreads', {})).toMatch(new RegExp(`^- team-a/old \\(channel_id: ${OLD}, team_id: ${T1}\\) unread: 2, mentions: 0, [^\\n]*, display name: x\\) unread: 0, mentions: 0$`, 'm'));
+    expect(await setup(U1)('get_unreads', {})).toMatch(new RegExp(`^- team-a/old \\(channel_id: ${OLD}, team_id: ${T1}\\) unread: 2, mentions: 0, [^\\n]*, display name: x\\) unread: 0, mentions: 0$`, 'm'));
   });
 
   test('starts a group DM\'s line with its display name on one line, not its name', async () => {
@@ -1333,17 +1374,17 @@ describe('get_unreads', () => {
       'GET /users/me/channels': () => [...channels(), ch(GM, 'gm-name', { team_id: '', type: 'G', display_name: 'alice, bob,\ncarol', total_msg_count: 2, total_msg_count_root: 2, last_post_at: 300, last_root_post_at: 300 })],
       'GET /users/me/channel_members': () => [...members(), mem(GM)],
     };
-    expect(await setup()('get_unreads', {})).toMatch(new RegExp(`^- alice, bob, carol \\(channel_id: ${GM}\\) unread: [^\\n]*, display name: alice, bob, carol$`, 'm'));
+    expect(await setup(U1)('get_unreads', {})).toMatch(new RegExp(`^- alice, bob, carol \\(channel_id: ${GM}\\) unread: [^\\n]*, display name: alice, bob, carol$`, 'm'));
   });
 
   test('keeps a channel\'s display name with a line break on one line', async () => {
     routes = { ...base(), 'GET /users/me/channels': () => channels().map((x) => (x.id === OLD ? { ...x, display_name: 'O\nLD' } : x)) };
-    expect(await setup()('get_unreads', {})).toMatch(new RegExp(`^- team-a/old \\(channel_id: ${OLD}, team_id: ${T1}\\) unread: [^\\n]*, display name: O LD$`, 'm'));
+    expect(await setup(U1)('get_unreads', {})).toMatch(new RegExp(`^- team-a/old \\(channel_id: ${OLD}, team_id: ${T1}\\) unread: [^\\n]*, display name: O LD$`, 'm'));
   });
 
   test('with CRT on, counts root posts only, puts channels with mentions first, then newest root post first, and hides read, archived and mention-only channels without mentions', async () => {
     routes = base();
-    const out = await setup()('get_unreads', {});
+    const out = await setup(U1)('get_unreads', {});
     expect(order(out).slice(0, 4)).toEqual([MENTIONED, DM, NEW, OLD]);
     expect(out).toContain(`- team-a/mentioned (channel_id: ${MENTIONED}, team_id: ${T1}) unread: 1, mentions: 1, last root post: 1970-01-01T00:00:00Z | 1970-01-01T09:00:00+09:00, display name: MENTIONED\n`);
     expect(out).toMatch(new RegExp(`^- team-a/old \\(channel_id: ${OLD}, team_id: ${T1}\\) unread: 2, mentions: 0, last root post: [^,]+, display name: OLD$`, 'm'));
@@ -1354,23 +1395,23 @@ describe('get_unreads', () => {
 
   test('shows a DM whose partner the user lookup leaves out as one with an unknown username and the user_id, on its channel line and its thread line', async () => {
     routes = { ...base(), 'POST /users/ids': () => [] };
-    const out = await setup()('get_unreads', {});
-    expect(out).toContain(`- unknown user name (user_id: u2) (channel_id: ${DM}) unread: `);
-    expect(out).toMatch(new RegExp(`^- unknown user name \\(user_id: u2\\) \\(channel_id: ${DM}\\) unread: [^\\n]*, display name: unknown user name \\(user_id: u2\\)$`, 'm'));
-    expect(out).toContain(`channel_id: ${DM}, name: u1__u2, display name: unknown user name (user_id: u2)`);
-    expect(out).not.toContain('@u2');
+    const out = await setup(U1)('get_unreads', {});
+    expect(out).toContain(`- unknown user name (user_id: ${U2}) (channel_id: ${DM}) unread: `);
+    expect(out).toMatch(new RegExp(`^- unknown user name \\(user_id: ${U2}\\) \\(channel_id: ${DM}\\) unread: [^\\n]*, display name: unknown user name \\(user_id: ${U2}\\)$`, 'm'));
+    expect(out).toContain(`channel_id: ${DM}, name: ${U1}__${U2}, display name: unknown user name (user_id: ${U2})`);
+    expect(out).not.toContain(`@${U2}`);
   });
 
   test('a mention-only channel is shown when it has a mention', async () => {
     routes = { ...base('disabled') };
-    const out = await setup()('get_unreads', {});
+    const out = await setup(U1)('get_unreads', {});
     expect(out).toContain(`channel_id: ${MUTED_MENTION}`);
     expect(out).not.toContain(`channel_id: ${MUTED}`);
   });
 
   test('with CRT off, counts replies too, orders by the last post, and does not ask for threads', async () => {
     routes = base('disabled');
-    const out = await setup()('get_unreads', {});
+    const out = await setup(U1)('get_unreads', {});
     expect(order(out)).toEqual([OLD, MUTED_MENTION, MENTIONED, DM, NEW]);
     expect(out).toMatch(new RegExp(`channel_id: ${OLD}, team_id: ${T1}\\) unread: 3, mentions: 1, last post: [^,]+, display name: OLD$`, 'm'));
     expect(out).toContain('- team-b/new');
@@ -1381,7 +1422,7 @@ describe('get_unreads', () => {
   test('pages through channel_members 200 at a time until a short page', async () => {
     const many = Array.from({ length: 200 }, (_, i) => mem(`z${String(i).padStart(25, '0')}`));
     routes = { ...base(), 'GET /users/me/channel_members': (req) => (new URL(req.url).searchParams.get('page') === '0' ? many : members()) };
-    const out = await setup()('get_unreads', {});
+    const out = await setup(U1)('get_unreads', {});
     expect(urls.filter((u) => u.startsWith('GET /users/me/channel_members'))).toEqual([
       'GET /users/me/channel_members?page=0&per_page=200', 'GET /users/me/channel_members?page=1&per_page=200',
     ]);
@@ -1390,9 +1431,9 @@ describe('get_unreads', () => {
 
   test('lists unread threads newest reply first after the channels, taking DM threads from the first team only and counting a thread once', async () => {
     routes = base();
-    const out = await setup()('get_unreads', {});
-    expect(urls).toContain(`GET /users/u1/teams/${T1}/threads?unread=true&per_page=50`);
-    expect(urls).toContain(`GET /users/u1/teams/${T2}/threads?unread=true&per_page=50&excludeDirect=true`);
+    const out = await setup(U1)('get_unreads', {});
+    expect(urls).toContain(`GET /users/${U1}/teams/${T1}/threads?unread=true&per_page=50`);
+    expect(urls).toContain(`GET /users/${U1}/teams/${T2}/threads?unread=true&per_page=50&excludeDirect=true`);
     expect(order(out).slice(-3)).toEqual([TH2, TH1, TH_DM]);
     expect(out.match(new RegExp(`post_id: ${TH_DM}`, 'g'))).toHaveLength(1);
     expect(out).toContain('Channels with unread posts: 4, unread threads: 3');
@@ -1404,8 +1445,8 @@ describe('get_unreads', () => {
   });
 
   test('leaves out unread threads in channels that /users/me/channels does not list (archived ones) and does not count them', async () => {
-    routes = { ...base(), [`GET /users/u1/teams/${T2}/threads`]: () => threadPage([thread(TH2, ARCHIVED, 6000), thread(TH_DM, DM, 4000)]) };
-    const out = await setup()('get_unreads', {});
+    routes = { ...base(), [`GET /users/${U1}/teams/${T2}/threads`]: () => threadPage([thread(TH2, ARCHIVED, 6000), thread(TH_DM, DM, 4000)]) };
+    const out = await setup(U1)('get_unreads', {});
     expect(out).not.toContain(TH2);
     expect(out).not.toContain(ARCHIVED);
     expect(order(out).slice(-2)).toEqual([TH1, TH_DM]);
@@ -1422,8 +1463,8 @@ describe('get_unreads', () => {
       return () => threadPage(...(ps[k++] ?? [[], 0]));
     };
     const run = async (...ps: [unknown[], number][]) => {
-      routes = { ...base(), [`GET /users/u1/teams/${T1}/threads`]: pages(...ps), [`GET /users/u1/teams/${T2}/threads`]: () => threadPage([]) };
-      return setup()('get_unreads', { limit: 100 });
+      routes = { ...base(), [`GET /users/${U1}/teams/${T1}/threads`]: pages(...ps), [`GET /users/${U1}/teams/${T2}/threads`]: () => threadPage([]) };
+      return setup(U1)('get_unreads', { limit: 100 });
     };
     const SHORT = 'against total_unread_threads:';
 
@@ -1459,11 +1500,11 @@ describe('get_unreads', () => {
   test('follows a team\'s unread threads with before= for at most 4 pages, then says it stopped and gives total_unread_threads', async () => {
     let n = 0;
     const full = () => threadPage(Array.from({ length: 50 }, () => thread(`t${String(n++).padStart(25, '0')}`, OLD, 5000)), 321);
-    routes = { ...base(), [`GET /users/u1/teams/${T1}/threads`]: full, [`GET /users/u1/teams/${T2}/threads`]: () => threadPage([]) };
-    const out = await setup()('get_unreads', { limit: 100 });
+    routes = { ...base(), [`GET /users/${U1}/teams/${T1}/threads`]: full, [`GET /users/${U1}/teams/${T2}/threads`]: () => threadPage([]) };
+    const out = await setup(U1)('get_unreads', { limit: 100 });
     const t1 = urls.filter((u) => u.includes(`/teams/${T1}/threads`));
     expect(t1).toHaveLength(4);
-    expect(t1[1]).toBe(`GET /users/u1/teams/${T1}/threads?unread=true&per_page=50&before=t${String(49).padStart(25, '0')}`);
+    expect(t1[1]).toBe(`GET /users/${U1}/teams/${T1}/threads?unread=true&per_page=50&before=t${String(49).padStart(25, '0')}`);
     expect(out).toContain('Stopped fetching unread threads of team-a after 4 fetches of 50 threads each. Threads with the same time as the boundary are fetched again, so the distinct threads fetched may be fewer than 200 (total_unread_threads: 321).)');
   });
 
@@ -1477,8 +1518,8 @@ describe('get_unreads', () => {
       const edge = before ? all.find((x) => x.id === before)!.last_reply_at : Infinity;
       return threadPage(all.filter((x) => x.last_reply_at < edge).slice(0, 50));
     };
-    routes = { ...base(), [`GET /users/u1/teams/${T1}/threads`]: listed, [`GET /users/u1/teams/${T2}/threads`]: () => threadPage([]) };
-    const out = await setup()('get_unreads', { limit: 100 });
+    routes = { ...base(), [`GET /users/${U1}/teams/${T1}/threads`]: listed, [`GET /users/${U1}/teams/${T2}/threads`]: () => threadPage([]) };
+    const out = await setup(U1)('get_unreads', { limit: 100 });
     const t1 = urls.filter((u) => u.includes(`/teams/${T1}/threads`));
     expect(t1).toHaveLength(2);
     expect(new URLSearchParams(t1[1].split('?')[1]).get('before')).toBe(`h${String(47).padStart(25, '0')}`);
@@ -1486,24 +1527,24 @@ describe('get_unreads', () => {
   });
 
   test('when the threads API answers 4xx, returns the channel unreads and says the threads could not be fetched', async () => {
-    routes = { ...base(), [`GET /users/u1/teams/${T2}/threads`]: () => Response.json({ id: 'x', message: 'nope' }, { status: 403 }) };
-    const out = await setup()('get_unreads', {});
+    routes = { ...base(), [`GET /users/${U1}/teams/${T2}/threads`]: () => Response.json({ id: 'x', message: 'nope' }, { status: 403 }) };
+    const out = await setup(U1)('get_unreads', {});
     expect(out).toContain(`channel_id: ${MENTIONED}`);
     expect(out).not.toContain(`post_id: ${TH1}`);
     expect(out).toContain('Could not fetch unread threads (Mattermost error 403: nope)');
   });
 
   test('says only the status when the threads API answers 4xx with a body that is not JSON', async () => {
-    routes = { ...base(), [`GET /users/u1/teams/${T2}/threads`]: () => new Response('<html>403</html>', { status: 403, headers: { 'content-type': 'text/html' } }) };
-    const out = await setup()('get_unreads', {});
+    routes = { ...base(), [`GET /users/${U1}/teams/${T2}/threads`]: () => new Response('<html>403</html>', { status: 403, headers: { 'content-type': 'text/html' } }) };
+    const out = await setup(U1)('get_unreads', {});
     expect(out).toContain('Could not fetch unread threads (Mattermost error 403).');
   });
 
   test('when the threads API answers 4xx after a team hit the 4-page cap, drops that cap note and says the thread count is unavailable', async () => {
     let n = 0;
     const full = () => threadPage(Array.from({ length: 50 }, () => thread(`t${String(n++).padStart(25, '0')}`, OLD, 5000)), 321);
-    routes = { ...base(), [`GET /users/u1/teams/${T1}/threads`]: full, [`GET /users/u1/teams/${T2}/threads`]: () => Response.json({ id: 'x', message: 'nope' }, { status: 403 }) };
-    const out = await setup()('get_unreads', {});
+    routes = { ...base(), [`GET /users/${U1}/teams/${T1}/threads`]: full, [`GET /users/${U1}/teams/${T2}/threads`]: () => Response.json({ id: 'x', message: 'nope' }, { status: 403 }) };
+    const out = await setup(U1)('get_unreads', {});
     // Not matching the note's wording: in this output total_unread_threads appears only in the cap note, the marker the test "...for at most 4 pages..." also checks.
     expect(out).not.toContain('total_unread_threads');
     expect(out).toContain('Channels with unread posts: 4, unread threads: could not be fetched');
@@ -1511,8 +1552,8 @@ describe('get_unreads', () => {
   });
 
   test('when the threads API fails otherwise, the tool fails', async () => {
-    routes = { ...base(), [`GET /users/u1/teams/${T1}/threads`]: () => new Response('oops', { status: 503 }) };
-    const out = await setup()('get_unreads', {}, true);
+    routes = { ...base(), [`GET /users/${U1}/teams/${T1}/threads`]: () => new Response('oops', { status: 503 }) };
+    const out = await setup(U1)('get_unreads', {}, true);
     expect(out).not.toContain('channel_id');
   });
 
@@ -1520,26 +1561,26 @@ describe('get_unreads', () => {
     routes = {
       ...base(),
       'GET /users/me/channel_members': () => members().filter((m) => m.channel_id !== DM),
-      [`GET /users/u1/teams/${T1}/threads`]: () => threadPage([thread(TH_DM, DM, 4000, { post: { id: TH_DM, user_id: 'u1', channel_id: DM, root_id: '', message: 'mine', create_at: 100 } })]),
-      [`GET /users/u1/teams/${T2}/threads`]: () => threadPage([]),
-      'POST /users/ids': () => [{ id: 'u1', username: 'alice' }, { id: 'u2', username: 'bob' }].filter((u) => (bodies['/users/ids'] as string[]).includes(u.id)),
+      [`GET /users/${U1}/teams/${T1}/threads`]: () => threadPage([thread(TH_DM, DM, 4000, { post: { id: TH_DM, user_id: U1, channel_id: DM, root_id: '', message: 'mine', create_at: 100 } })]),
+      [`GET /users/${U1}/teams/${T2}/threads`]: () => threadPage([]),
+      'POST /users/ids': () => [{ id: U1, username: 'alice' }, { id: U2, username: 'bob' }].filter((u) => (bodies['/users/ids'] as string[]).includes(u.id)),
     };
-    const out = await setup()('get_unreads', {});
-    expect(out).toContain(`Team: none (DM or group DM) | Channel: channel_id: ${DM}, name: u1__u2, display name: @bob`);
+    const out = await setup(U1)('get_unreads', {});
+    expect(out).toContain(`Team: none (DM or group DM) | Channel: channel_id: ${DM}, name: ${U1}__${U2}, display name: @bob`);
   });
 
   test('names the users who reacted to a thread root when the threads API gives the reactions', async () => {
     routes = {
       ...base(),
       'GET /users/me/channel_members': () => members().filter((m) => m.channel_id !== DM),
-      [`GET /users/u1/teams/${T1}/threads`]: () => threadPage([thread(TH_DM, DM, 4000, { post: {
-        id: TH_DM, user_id: 'u1', channel_id: DM, root_id: '', message: 'mine', create_at: 100, metadata: { reactions: [{ user_id: 'u3', emoji_name: 'eyes', create_at: 1 }] },
+      [`GET /users/${U1}/teams/${T1}/threads`]: () => threadPage([thread(TH_DM, DM, 4000, { post: {
+        id: TH_DM, user_id: U1, channel_id: DM, root_id: '', message: 'mine', create_at: 100, metadata: { reactions: [{ user_id: U3, emoji_name: 'eyes', create_at: 1 }] },
       } })]),
-      [`GET /users/u1/teams/${T2}/threads`]: () => threadPage([]),
-      'POST /users/ids': () => [{ id: 'u1', username: 'alice' }, { id: 'u2', username: 'bob' }, { id: 'u3', username: 'carol' }],
+      [`GET /users/${U1}/teams/${T2}/threads`]: () => threadPage([]),
+      'POST /users/ids': () => [{ id: U1, username: 'alice' }, { id: U2, username: 'bob' }, { id: U3, username: 'carol' }],
     };
-    const out = await setup()('get_unreads', {});
-    expect(bodies['/users/ids']).toContain('u3');
+    const out = await setup(U1)('get_unreads', {});
+    expect(bodies['/users/ids']).toContain(U3);
     expect(out).toContain('Reactions: :eyes: 1 (@carol)');
   });
 
@@ -1547,27 +1588,27 @@ describe('get_unreads', () => {
     routes = {
       ...base(),
       'GET /users/me/channel_members': () => members().filter((m) => m.channel_id !== DM),
-      [`GET /users/u1/teams/${T1}/threads`]: () => threadPage([thread(TH_DM, DM, 4000, { post: {
-        id: TH_DM, user_id: 'u1', channel_id: DM, root_id: '', message: 'mine', create_at: 100, has_reactions: true,
+      [`GET /users/${U1}/teams/${T1}/threads`]: () => threadPage([thread(TH_DM, DM, 4000, { post: {
+        id: TH_DM, user_id: U1, channel_id: DM, root_id: '', message: 'mine', create_at: 100, has_reactions: true,
       } })]),
-      [`GET /users/u1/teams/${T2}/threads`]: () => threadPage([]),
-      'POST /users/ids': () => [{ id: 'u1', username: 'alice' }, { id: 'u2', username: 'bob' }],
+      [`GET /users/${U1}/teams/${T2}/threads`]: () => threadPage([]),
+      'POST /users/ids': () => [{ id: U1, username: 'alice' }, { id: U2, username: 'bob' }],
     };
-    const out = await setup()('get_unreads', {});
-    expect([...(bodies['/users/ids'] as string[])].sort()).toEqual(['u1', 'u2']);
+    const out = await setup(U1)('get_unreads', {});
+    expect([...(bodies['/users/ids'] as string[])].sort()).toEqual([U1, U2]);
     expect(out).toContain('Has reactions (check with get_post)');
   });
 
   test('says when there is nothing unread', async () => {
-    routes = { ...base(), 'GET /users/me/channel_members': () => [], [`GET /users/u1/teams/${T1}/threads`]: () => threadPage([]), [`GET /users/u1/teams/${T2}/threads`]: () => threadPage([]) };
-    const out = await setup()('get_unreads', {});
+    routes = { ...base(), 'GET /users/me/channel_members': () => [], [`GET /users/${U1}/teams/${T1}/threads`]: () => threadPage([]), [`GET /users/${U1}/teams/${T2}/threads`]: () => threadPage([]) };
+    const out = await setup(U1)('get_unreads', {});
     expect(out).toContain('Nothing is unread.');
     expect(out).toContain('(No more results)');
   });
 
   test('pages channels then threads with limit, and a cursor keeps the page size', async () => {
     routes = base();
-    const call = setup();
+    const call = setup(U1);
     const seen: string[] = [];
     let cursor: string | undefined;
     for (let i = 0; i < 10; i++) {
@@ -1583,11 +1624,11 @@ describe('get_unreads', () => {
 
   test('a later page first lists channels and threads updated since the previous page, newest first', async () => {
     routes = base();
-    const call = setup();
+    const call = setup(U1);
     const first = await call('get_unreads', { limit: 2 });
     const now = Date.now() + 60_000;
     routes['GET /users/me/channels'] = () => channels().map((c) => (c.id === OLD ? { ...c, last_root_post_at: now } : c));
-    routes[`GET /users/u1/teams/${T1}/threads`] = () => threadPage([thread(TH1, OLD, now + 1, { unread_mentions: 1 }), thread(TH_DM, DM, 4000)]);
+    routes[`GET /users/${U1}/teams/${T1}/threads`] = () => threadPage([thread(TH1, OLD, now + 1, { unread_mentions: 1 }), thread(TH_DM, DM, 4000)]);
     const out = await call('get_unreads', { cursor: cursorIn(first) });
     expect(out).toContain('Channels and threads updated after the previous page (may include ones already shown on earlier pages):');
     expect(order(out)).toEqual([TH1, OLD]);
@@ -1595,7 +1636,7 @@ describe('get_unreads', () => {
 
   test('when the updated rows do not fit, says how many are left and asks to start over instead of giving a cursor', async () => {
     routes = base();
-    const call = setup();
+    const call = setup(U1);
     const first = await call('get_unreads', { limit: 1 });
     const now = Date.now() + 60_000;
     routes['GET /users/me/channels'] = () => channels().map((c) => ({ ...c, last_root_post_at: now }));
@@ -1607,7 +1648,7 @@ describe('get_unreads', () => {
 
   test('when the CRT decision changes between pages, refuses the cursor and asks to start over', async () => {
     routes = base();
-    const call = setup();
+    const call = setup(U1);
     const first = await call('get_unreads', { limit: 1 });
     routes['GET /config/client'] = () => ({ CollapsedThreads: 'disabled' });
     const out = await call('get_unreads', { cursor: cursorIn(first) }, true);
@@ -1617,17 +1658,39 @@ describe('get_unreads', () => {
 
   test('rejects a cursor from another tool', async () => {
     routes = base();
-    const out = await setup()('get_unreads', { cursor: Buffer.from(JSON.stringify({ offset: 0, per_page: 5 })).toString('base64url') }, true);
+    const out = await setup(U1)('get_unreads', { cursor: Buffer.from(JSON.stringify({ offset: 0, per_page: 5 })).toString('base64url') }, true);
     expect(out).toContain('The cursor is invalid');
+  });
+
+  test('shows a DM whose name is not two user IDs with the caller by its display name, or else its name, on its channel line and its thread line, without asking for its partner', async () => {
+    const BAD = 'v'.repeat(26);
+    const BAD2 = 'w'.repeat(26);
+    const TH_BAD = 'q'.repeat(26);
+    const TH_BAD2 = 'r'.repeat(26);
+    const bad = (id: string, name: string, display_name: string) =>
+      ch(id, name, { team_id: '', type: 'D', display_name, total_msg_count: 1, total_msg_count_root: 1, last_post_at: 300, last_root_post_at: 300 });
+    routes = {
+      ...base(),
+      'GET /users/me/channels': () => [...channels(), bad(BAD, 'xx__yy', ''), bad(BAD2, `${U1}__yy`, 'X')],
+      'GET /users/me/channel_members': () => [...members(), mem(BAD, { mention_count: 1, mention_count_root: 1 }), mem(BAD2, { mention_count: 1, mention_count_root: 1 })],
+      [`GET /users/${U1}/teams/${T1}/threads`]: () => threadPage([thread(TH_BAD, BAD, 4500), thread(TH_BAD2, BAD2, 4400)]),
+      [`GET /users/${U1}/teams/${T2}/threads`]: () => threadPage([]),
+    };
+    const out = await setup(U1)('get_unreads', {});
+    expect(bodies['/users/ids']).toEqual([U2]);
+    expect(out).toMatch(new RegExp(`^- xx__yy \\(channel_id: ${BAD}\\) unread: [^\\n]*, display name: xx__yy$`, 'm'));
+    expect(out).toMatch(new RegExp(`^- X \\(channel_id: ${BAD2}\\) unread: [^\\n]*, display name: X$`, 'm'));
+    expect(out).toContain(`Channel: channel_id: ${BAD}, name: xx__yy, display name: xx__yy`);
+    expect(out).toContain(`Channel: channel_id: ${BAD2}, name: ${U1}__yy, display name: X`);
   });
 
   test('stays within 2 + 1 + (members pages) + 1 + 4T + 1 Mattermost calls, in that order, and never marks anything read', async () => {
     routes = { ...base('default_on'), 'GET /users/me/preferences/display_settings/name/collapsed_reply_threads': pref('on') };
-    await setup()('get_unreads', {});
+    await setup(U1)('get_unreads', {});
     expect(hits.length).toBeLessThanOrEqual(2 + 1 + 1 + 1 + 4 * 2 + 1);
     expect(hits).toEqual([
       'GET /config/client', 'GET /users/me/preferences/display_settings/name/collapsed_reply_threads', 'GET /users/me/channels',
-      'GET /users/me/channel_members', 'GET /users/me/teams', `GET /users/u1/teams/${T1}/threads`, `GET /users/u1/teams/${T2}/threads`, 'POST /users/ids',
+      'GET /users/me/channel_members', 'GET /users/me/teams', `GET /users/${U1}/teams/${T1}/threads`, `GET /users/${U1}/teams/${T2}/threads`, 'POST /users/ids',
     ]);
     expect(hits.some((h) => h.includes('/view'))).toBe(false);
   });
