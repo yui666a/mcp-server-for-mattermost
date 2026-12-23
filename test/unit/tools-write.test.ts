@@ -474,7 +474,7 @@ describe('save_draft', () => {
   const LIST = 'GET /users/u1/teams/t1/drafts';
   const SAVE = 'POST /drafts';
   const SYNC_OFF = 'Settings > Advanced';
-  const LEFT_BEHIND = 'Sending the same body as this draft with send_message deletes the draft after posting (it is not deleted if you attached files on the screen)';
+  const LEFT_BEHIND = 'Sending the same body as this draft with send_message deletes the draft after posting (it is not deleted if files were attached to the draft on the screen)';
   const writes = () => hits.filter((h) => !h.startsWith('GET '));
   const draft = (over: Record<string, unknown> = {}) => ({ user_id: 'u1', channel_id: CH, root_id: '', message: 'mine', create_at: 1, update_at: 1, ...over });
   const serve = (extra: Record<string, Route> = {}) => {

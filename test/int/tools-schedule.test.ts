@@ -142,7 +142,7 @@ describe('scheduled messages against the local Mattermost', () => {
     const r = await call('schedule_message', { channel: channel.id, message, at: inTwoMinutes(), files: [{ name: 'a.txt', content_text: 'hello' }] });
     expect(r.isError).toBe(true);
     expect(r.content[0].text).toContain('Arguments not accepted: files');
-    expect(r.content[0].text).toContain('use files of send_message');
+    expect(r.content[0].text).toContain('use the files argument of send_message');
     expect(r.content[0].text).toContain('follow the guidance in the prepare_upload description');
     expect((await call('list_scheduled_messages', {})).content[0].text).not.toContain(message);
   });

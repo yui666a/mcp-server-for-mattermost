@@ -208,10 +208,10 @@ describe('mark_as_read for channels', () => {
     routes = { ...base(), [`GET /posts/${LAST}`]: mmError(status, mmId) };
     const r = await setup().call({ channels: [{ channel: CH, last_post_id: LAST }] });
     expect(r.isError).toBe(true);
-    if (status === 403) expect(r.text).toContain(`You do not have permission to view the post last_post_id ${LAST} (for example, in a private channel you have not joined). Reread with read_channel and pass the post_id of the newest post among those you read. If you should be a member of this post's channel, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server's permission settings; ask an administrator to check.`);
+    if (status === 403) expect(r.text).toContain(`You do not have permission to view the post last_post_id ${LAST} (for example, in a private channel you have not joined). Reread with read_channel and pass the post_id of the newest post among those you read. If you believe you have joined this post's channel, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server's permission settings; ask an administrator to check.`);
     else {
       expect(r.text).toContain(`The post last_post_id ${LAST} was not found (it was deleted, or it does not exist). Reread with read_channel`);
-      expect(r.text).not.toContain('If you should be a member');
+      expect(r.text).not.toContain('If you believe you have joined');
     }
   });
 
@@ -268,7 +268,7 @@ describe('mark_as_read for channels', () => {
   test('does not say the user has not joined when members/me answers 403, which a transient failure also gives', async () => {
     routes = { ...base(), [`GET /channels/${CH}/members/me`]: mmError(403, 'api.context.permissions.app_error') };
     const r = await setup().call({ channels: [{ channel: CH }] });
-    expect(r.text).toContain('Could not check whether you have joined this channel (you have not joined, or Mattermost had a temporary failure). If you should be a member, wait a moment and retry.');
+    expect(r.text).toContain('Could not check whether you have joined this channel (you have not joined, or Mattermost had a temporary failure). If you believe you have joined the channel, wait a moment and retry.');
     expect(r.text).toContain("If it persists, you may have been removed from the channel, or the read permission may have been removed in the server's permission settings; ask an administrator to check.");
     expect(r.text).not.toContain('You have not joined');
   });
@@ -443,13 +443,13 @@ describe('mark_as_read for threads', () => {
     });
     let r = await setup().call({ threads: [{ post_id: ROOT, last_post_id: id(5) }] });
     expect(r.isError).toBe(false);
-    expect(r.text).toContain(`Thread (root post_id: ${ROOT}): Marked it read. However, the mention on the reply exactly at the position could not be cleared. Mattermost returned an error (403)`);
+    expect(r.text).toContain(`Thread (root post_id: ${ROOT}): Marked it read. However, the mention on the reply exactly at the read position could not be cleared. Mattermost returned an error (403)`);
     expect(r.text).toContain('Running this thread again with the same last_post_id may clear it.');
     routes[`PUT /users/u1/teams/${TEAM}/threads/${ROOT}/read/1010`] = () => read({ unread_mentions: 1 });
     routes[`PUT /users/u1/teams/${TEAM}/threads/${ROOT}/read/1011`] = mmError(403, 'api.context.permissions.app_error');
     r = await setup().call({ threads: [{ post_id: ROOT }] });
     expect(r.isError).toBe(false);
-    expect(r.text).toContain('Marked everything up to the last reply at the time of this call as read. However, the mention on the reply exactly at the position could not be cleared.');
+    expect(r.text).toContain('Marked everything up to the last reply at the time of this call as read. However, the mention on the reply exactly at the read position could not be cleared.');
     expect(r.text).toContain('Read this thread with read_thread, then run it again with the last reply you read as last_post_id; this may clear it.');
     expect(r.text).not.toContain('with the same last_post_id');
   });
@@ -476,12 +476,12 @@ describe('mark_as_read for threads', () => {
     });
     const r = await setup().call({ threads: [{ post_id: ROOT, last_post_id: id(5) }] });
     expect(r.isError).toBe(false);
-    expect(r.text).toContain('Already read up to last_post_id. However, the mention on the reply exactly at the position could not be cleared.');
+    expect(r.text).toContain('Already read up to last_post_id. However, the mention on the reply exactly at the read position could not be cleared.');
     routes[`GET /users/u1/teams/${TEAM}/threads/${ROOT}`] = () => state(1010, { unread_mentions: 1 });
     routes[`PUT /users/u1/teams/${TEAM}/threads/${ROOT}/read/1011`] = mmError(403, 'api.context.permissions.app_error');
     const all = await setup().call({ threads: [{ post_id: ROOT }] });
     expect(all.isError).toBe(false);
-    expect(all.text).toContain('Already read. However, the mention on the reply exactly at the position could not be cleared.');
+    expect(all.text).toContain('Already read. However, the mention on the reply exactly at the read position could not be cleared.');
     expect(all.text).toContain('Read this thread with read_thread, then run it again with the last reply you read as last_post_id; this may clear it.');
   });
 
@@ -492,7 +492,7 @@ describe('mark_as_read for threads', () => {
     routes = threads(o);
     const r = await setup().call({ threads: [{ post_id: ROOT, last_post_id: id(5) }] });
     expect(r.isError).toBe(true);
-    expect(r.text).toContain(`Thread (root post_id: ${ROOT}): ${read} However, it was interrupted in the middle of the write that clears the mention on the reply exactly at the position (it is unknown whether it was cleared). Running this thread again with the same last_post_id may clear it.`);
+    expect(r.text).toContain(`Thread (root post_id: ${ROOT}): ${read} However, it was interrupted in the middle of the write that clears the mention on the reply exactly at the read position (it is unknown whether it was cleared). Running this thread again with the same last_post_id may clear it.`);
     expect(r.text).toContain('Stopped here. Cannot connect to Mattermost for the moment.');
     expect(r.text).not.toContain('Not processed');
   });
@@ -503,7 +503,7 @@ describe('mark_as_read for threads', () => {
       [`PUT /users/u1/teams/${TEAM}/threads/${ROOT}/read/1007`]: refused,
     });
     const r = await setup().call({ threads: [{ post_id: ROOT, last_post_id: id(5) }] });
-    expect(r.text).toContain(`Thread (root post_id: ${ROOT}): Marked it read. However, it was interrupted before clearing the mention on the reply exactly at the position.`);
+    expect(r.text).toContain(`Thread (root post_id: ${ROOT}): Marked it read. However, it was interrupted before clearing the mention on the reply exactly at the read position.`);
   });
 
   test('stops at an unavailable write, keeping the items before it and listing the ones not started', async () => {
@@ -542,7 +542,7 @@ describe('mark_as_read for threads', () => {
     expect(r.text).toContain(`Thread (post_id: ${id(7)}): Could not mark it read. The post was not found (it was deleted, or it does not exist).`);
     expect(r.text).toContain(`Thread (root post_id: ${ROOT}): Marked everything up to the last reply at the time of this call as read.`);
     routes[`GET /posts/${id(7)}`] = mmError(403, 'api.context.permissions.app_error');
-    expect((await setup().call({ threads: [{ post_id: id(7) }] })).text).toContain('You do not have permission to view this post (for example, in a private channel you have not joined). If you should be a member, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
+    expect((await setup().call({ threads: [{ post_id: id(7) }] })).text).toContain('You do not have permission to view this post (for example, in a private channel you have not joined). If you believe you have joined the channel, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
   });
 
   test('says so when the user belongs to no team, for a DM thread', async () => {
@@ -566,11 +566,11 @@ describe('mark_as_read for threads', () => {
     routes = threads({ [`GET /posts/${id(5)}`]: mmError(404, 'app.post.get.app_error') });
     const r = await setup().call({ threads: [{ post_id: ROOT, last_post_id: id(5) }] });
     expect(r.text).toContain('Reread with read_thread');
-    expect(r.text).not.toContain('If you should be a member');
+    expect(r.text).not.toContain('If you believe you have joined');
     routes = threads({ [`GET /posts/${id(5)}`]: mmError(403, 'api.context.permissions.app_error') });
     const forbidden = (await setup().call({ threads: [{ post_id: ROOT, last_post_id: id(5) }] })).text;
-    expect(forbidden).not.toContain('If you should be a member, this may be a temporary');
-    expect(forbidden).toContain('(for example, in a private channel you have not joined). Reread with read_thread and pass the post_id of the newest post among those you read. If you should be a member of this post\'s channel,');
+    expect(forbidden).not.toContain('If you believe you have joined the channel, this may be a temporary');
+    expect(forbidden).toContain('(for example, in a private channel you have not joined). Reread with read_thread and pass the post_id of the newest post among those you read. If you believe you have joined this post\'s channel,');
   });
 
   test('points to follow_thread for a thread with replies the user does not follow', async () => {
@@ -607,7 +607,7 @@ describe('mark_as_read for threads', () => {
       const r = await setup().call({ threads: [{ post_id: postId }] });
       expect(r.text, postId).toContain(status === 404
         ? 'You have not joined the channel of this thread. Threads of channels you have not joined are not counted as unread, so there is nothing to mark read.'
-        : 'Could not check whether you have joined this thread\'s channel (you have not joined, or Mattermost had a temporary failure). If you have not joined, there is nothing to mark read. If you should be a member, wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
+        : 'Could not check whether you have joined this thread\'s channel (you have not joined, or Mattermost had a temporary failure). If you have not joined, there is nothing to mark read. If you believe you have joined the channel, wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
       expect(r.text, postId).not.toContain('follow_thread');
     }
   });

@@ -97,6 +97,15 @@ describe('a missing ID that is the name of a channel (26 lower-case letters and 
     expect(await resolveChannel(mm, ME, `team-a/${NAME}`)).toMatchObject({ id: named.id, name: NAME });
   });
 
+  test('in several teams, each is named in the error with its team/channel form', async () => {
+    const other = ch('g'.repeat(26), NAME, teams[1].id);
+    const { mm } = fake({ ...routes, [`/teams/${teams[0].id}/channels/name/${NAME}`]: named, [`/teams/${teams[1].id}/channels/name/${NAME}`]: other });
+    const [a, b] = teams.map((t) => `${t.name}/${NAME}`);
+    await expect(resolveChannel(mm, ME, NAME)).rejects.toThrow(new InputError(
+      `There is no channel with the channel ID "${NAME}". If you passed a user ID or a post ID, it does not identify a channel. Channels with that same string as their name exist. Only to refer to one of them, specify it in the form "${a}" or "${b}".\nCandidate "${a}" display name: ${NAME.toUpperCase()}\nCandidate "${b}" display name: ${NAME.toUpperCase()}`,
+    ));
+  });
+
   test('keeps the 404 of the ID when no channel has that name either', async () => {
     const { mm, calls } = fake(routes);
     const e = await resolveChannel(mm, ME, NAME).catch((x) => x);
@@ -261,7 +270,7 @@ describe('names are looked up in lower case, which is all Mattermost allows', ()
     const { mm, calls } = fake(routes);
     expect(await resolveChannel(mm, ME, 'Only-A')).toMatchObject({ id: CH_A, teamName: 'team-a' });
     expect(calls).toContain(`GET /teams/${teams[0].id}/channels/name/only-a`);
-    await expect(resolveChannel(mm, ME, 'NoWhere')).rejects.toThrow(new InputError('Channel "NoWhere" was not found. If the name may be wrong, check it with search_channels. Private channels you have not joined and archived channels cannot be found by name (an archived channel cannot be written to, but to read it, ask the user for its ID and specify it by ID). If you should be a member, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.'));
+    await expect(resolveChannel(mm, ME, 'NoWhere')).rejects.toThrow(new InputError('Channel "NoWhere" was not found. If the name may be wrong, check it with search_channels. Private channels you have not joined and archived channels cannot be found by name (an archived channel cannot be written to, but to read it, ask the user for its ID and specify it by ID). If you believe you have joined the channel, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.'));
     const e = await resolveChannel(mm, ME, 'General-Dup').catch((x) => x);
     expect(e).toBeInstanceOf(Ambiguous);
     expect(e.message).toContain('Several channels match "General-Dup".');
@@ -334,7 +343,7 @@ test('a 、 before a word that cannot be a user name is left to the name check, 
 
 test.each(['@bob、carol', '@bob，carol', '@a,b、c', '@bob、', '@bob、、carol', '@bob、@'])('%j is refused for its separator before any request', async (spec) => {
   const { mm, calls } = fake(routes);
-  await expect(resolveChannel(mm, ME, spec)).rejects.toThrow(new InputError('Separate @a,b with a half-width comma (,). Ideographic commas (、) and full-width commas (，) are not accepted.'));
+  await expect(resolveChannel(mm, ME, spec)).rejects.toThrow(new InputError('In @a,b, separate the user names with half-width commas (,). Ideographic commas (、) and full-width commas (，) are not accepted.'));
   expect(calls).toEqual([]);
 });
 
@@ -354,7 +363,7 @@ describe('format characters before or after a spec are removed, as they slip in 
 
   test('an error shows the spec without them', async () => {
     const e = await resolveChannel(fake(routes).mm, ME, '\u200bnowhere').catch((x) => x);
-    expect(e.message).toBe('Channel "nowhere" was not found. If the name may be wrong, check it with search_channels. Private channels you have not joined and archived channels cannot be found by name (an archived channel cannot be written to, but to read it, ask the user for its ID and specify it by ID). If you should be a member, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
+    expect(e.message).toBe('Channel "nowhere" was not found. If the name may be wrong, check it with search_channels. Private channels you have not joined and archived channels cannot be found by name (an archived channel cannot be written to, but to read it, ask the user for its ID and specify it by ID). If you believe you have joined the channel, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
   });
 });
 
@@ -417,7 +426,7 @@ describe('@user with create', () => {
   test('a refused creation is worded by its reason', async () => {
     const refuse = (status: number, id: string) => writer({}, () => { throw new MmError(status, id, 'x'); }).mm;
     await expect(resolveChannel(refuse(403, 'api.context.permissions.app_error'), ME, '@carol', { create: true }))
-      .rejects.toThrow('You may lack the permission to create a DM with @carol, or to see that user.');
+      .rejects.toThrow('Either you do not have permission to create a DM with @carol, or you do not have permission to see that user.');
     await expect(resolveChannel(refuse(403, 'api.channel.create_channel.direct_channel.team_restricted_error'), ME, '@carol', { create: true }))
       .rejects.toThrow('This server does not allow DMs with users who are not on the same team.');
     await expect(resolveChannel(refuse(403, 'api.channel.create_channel.direct_channel.remote_restricted.app_error'), ME, '@carol', { create: true }))
@@ -576,7 +585,7 @@ describe('@a,b group DM', () => {
   test('a refused creation is worded by its reason', async () => {
     const refuse = (status: number, id: string) => group({ post: () => { throw new MmError(status, id, 'x'); } }).mm;
     await expect(resolveChannel(refuse(403, 'api.context.permissions.app_error'), ME, '@bob,dave', { create: true }))
-      .rejects.toThrow('You may lack the permission to create a group DM with @bob, @dave, or to see those users.');
+      .rejects.toThrow('Either you do not have permission to create a group DM with @bob, @dave, or you do not have permission to see those users.');
     await expect(resolveChannel(refuse(403, 'api.channel.create_group.remote_restricted.app_error'), ME, '@bob,dave', { create: true }))
       .rejects.toThrow('A user of another server is included, so a group DM cannot be created on this server.');
     await expect(resolveChannel(refuse(400, 'api.channel.create_group.bad_user.app_error'), ME, '@bob,dave', { create: true }))

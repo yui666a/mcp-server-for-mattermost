@@ -472,7 +472,7 @@ describe('follow_thread and unfollow_thread', () => {
     };
     for (const name of ['follow_thread', 'unfollow_thread']) {
       expect((await setup().call(name, { post_id: GONE })).text, name).toContain('The post was not found (it was deleted, or it does not exist).');
-      expect((await setup().call(name, { post_id: HIDDEN })).text, name).toContain('You do not have permission to view this post (for example, in a private channel you have not joined). If you should be a member, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
+      expect((await setup().call(name, { post_id: HIDDEN })).text, name).toContain('You do not have permission to view this post (for example, in a private channel you have not joined). If you believe you have joined the channel, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
       expect((await setup().call(name, { post_id: 'bad' })).isError, name).toBe(true);
     }
     expect(writes()).toEqual([]);

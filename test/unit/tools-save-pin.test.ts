@@ -55,7 +55,7 @@ const mmError = (status: number, id: string) => () => Response.json({ id, messag
 const post = (is_pinned = false) => ({ [`GET /posts/${POST}`]: () => ({ id: POST, channel_id: CH, is_pinned }), [`GET /channels/${CH}/members/me`]: () => ({ channel_id: CH, user_id: 'u1' }) });
 const FLAG = [{ user_id: 'u1', category: 'flagged_post', name: POST, value: 'true' }];
 const GONE = 'The post was not found (it was deleted, or it does not exist).';
-const FORBIDDEN = 'You do not have permission to view this post (for example, in a private channel you have not joined). If you should be a member, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.';
+const FORBIDDEN = 'You do not have permission to view this post (for example, in a private channel you have not joined). If you believe you have joined the channel, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.';
 const ALL = ['save_post', 'unsave_post', 'pin_post', 'unpin_post'];
 const CHECKED = ['save_post', 'pin_post', 'unpin_post'];
 const WRITE: Record<string, string> = { save_post: 'PUT /users/u1/preferences', pin_post: `POST /posts/${POST}/pin`, unpin_post: `POST /posts/${POST}/unpin` };
@@ -121,7 +121,7 @@ describe('pin_post and unpin_post', () => {
     [name, 400, 'api.post.update_post.system_message.app_error', 'System messages cannot be pinned.'],
     [name, 400, 'api.post.patch_post.can_not_update_post_in_deleted.error', 'The pin state of posts in an archived channel cannot be changed.'],
     [name, 400, 'api.post.update_post.permissions_time_limit.app_error', 'the pin state of a post cannot be changed after some time has passed since it was posted'],
-    [name, 403, 'api.context.permissions.app_error', 'You cannot change the pin state of this post (it was deleted right after the post was checked, you lost the permission to view it, or Mattermost had a temporary failure). If it was deleted, there is nothing to change. If you should be a member, wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.'],
+    [name, 403, 'api.context.permissions.app_error', 'You cannot change the pin state of this post (it was deleted right after the post was checked, you lost the permission to view it, or Mattermost had a temporary failure). If it was deleted, there is nothing to change. If you believe you have joined the channel, wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.'],
   ] as const))('%s words a %i %s', async (name, status, id, want) => {
     routes = { ...post(), [WRITE[name]]: mmError(status, id) };
     const r = await setup().call(name, { post_id: POST });
@@ -155,7 +155,7 @@ describe('the checks before save_post, pin_post and unpin_post', () => {
     '%s refuses a post of a channel the user has not joined (members/me %i)', async (name, status) => {
       routes = { ...post(), [`GET /channels/${CH}/members/me`]: mmError(status, status === 403 ? 'api.context.permissions.app_error' : 'app.channel.get_member.missing.app_error') };
       const r = await setup().call(name, { post_id: POST });
-      expect(r).toEqual({ isError: true, text: status === 404 ? NOT_MEMBER[name] : `Could not check whether you have joined this channel (you have not joined, or Mattermost had a temporary failure). ${NOT_MEMBER[name]} If you should be a member, wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server's permission settings; ask an administrator to check.` });
+      expect(r).toEqual({ isError: true, text: status === 404 ? NOT_MEMBER[name] : `Could not check whether you have joined this channel (you have not joined, or Mattermost had a temporary failure). ${NOT_MEMBER[name]} If you believe you have joined the channel, wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server's permission settings; ask an administrator to check.` });
       expect(hits).not.toContain(WRITE[name]);
     });
 });
