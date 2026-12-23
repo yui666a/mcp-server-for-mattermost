@@ -276,8 +276,8 @@ export const en = {
       `Destination: channel_id: ${channelId}${rootId ? `, reply to post_id: ${rootId}` : ''}, display name: ${name}`,
     posted: 'Posted.',
     postedWithFiles: (n: number) => `Posted. Attached ${n} file(s).`,
-    postedDropped: (attached: number, dropped: number, hidden: boolean) =>
-      `Posted. However, Mattermost removed ${dropped} of the ${attached} attached file(s), so they are not on the post${hidden ? ' (you lack permission to download the files, so which ones were removed is unknown)' : ''}.`,
+    postedDropped: (attached: number, n: number, hidden: boolean) =>
+      `Posted. However, Mattermost removed ${n} of the ${attached} attached file(s), so ${n === 1 ? 'it is' : 'they are'} not on the post${hidden ? ' (you lack permission to download the files, so which ones were removed is unknown)' : ''}.`,
     justPosted: 'The same body was posted just before, so this is treated as a retry and nothing was posted.',
     alreadyThere: 'A post with the same body already existed, so this is treated as a retry and nothing was posted.',
     rootNotFound: (id: string) => `The post for root_id ${id} was not found.`,
@@ -456,7 +456,7 @@ export const en = {
     noTeamFollow: 'You belong to no team, so thread follows cannot be changed.',
     withDirect: ' with DMs and group DMs',
     notListed: (who: string, missing: number, total: number) =>
-      `(For ${who}, ${missing} of total: ${total} cannot be listed. They are follows of threads whose root post was removed by the data retention policy (unfollow_thread cannot remove them either), or follows added while fetching.)`,
+      `(For ${who}, ${missing} of total: ${total} cannot be listed. ${missing === 1 ? 'It is a follow of a thread' : 'They are follows of threads'} whose root post was removed by the data retention policy (unfollow_thread cannot remove ${missing === 1 ? 'it' : 'them'} either), or ${missing === 1 ? 'a follow' : 'follows'} added while fetching.)`,
     cutOff: (who: string, n: number, total: number, older: string) =>
       `(For ${who}, only the ${n} followed threads with the newest last replies were fetched (total: ${total}). ${older} may be missing.)`,
     olderThan: (t: string) => `Threads whose last reply is at or before ${t}`,

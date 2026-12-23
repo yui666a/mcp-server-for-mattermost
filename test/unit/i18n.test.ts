@@ -77,6 +77,11 @@ test.each([
   ['the files removed from a post without saying which', (n: number) => en.scheduler.droppedHidden(n, n),
     'Of the 1 attached file, Mattermost removed 1, so it is not on the post (you lack permission to download the files, so which ones were removed is unknown).',
     'Of the 2 attached files, Mattermost removed 2, so they are not on the post (you lack permission to download the files, so which ones were removed is unknown).'],
+  ['the files removed from a post just sent', (n: number) => en.send.postedDropped(2, n, false),
+    'Posted. However, Mattermost removed 1 of the 2 attached file(s), so it is not on the post.', 'Posted. However, Mattermost removed 2 of the 2 attached file(s), so they are not on the post.'],
+  ['the followed threads that cannot be listed', (n: number) => en.threads.notListed('team-a', n, 3),
+    '(For team-a, 1 of total: 3 cannot be listed. It is a follow of a thread whose root post was removed by the data retention policy (unfollow_thread cannot remove it either), or a follow added while fetching.)',
+    '(For team-a, 2 of total: 3 cannot be listed. They are follows of threads whose root post was removed by the data retention policy (unfollow_thread cannot remove them either), or follows added while fetching.)'],
 ])('in English, the text for %s agrees in number with 1 and with more', (_, say, one, two) => {
   expect(say(1)).toBe(one);
   expect(say(2)).toBe(two);
