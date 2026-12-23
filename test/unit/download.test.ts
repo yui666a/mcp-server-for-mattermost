@@ -120,6 +120,7 @@ describe('GET /mcp/download/:token', () => {
     onFile = () => Response.json({ id: 'api.context.session_expired.app_error' }, { status: 401 });
     const r = await s.req.get(url);
     expect(r.status).toBe(401);
+    expect(events('mm_api', 'mm_api_failed')).toEqual([expect.objectContaining({ event: 'mm_api', path: `/files/${FILE}`, status: 401 })]);
     expect(r.text).toContain('Reconnect the connector');
     expect(r.text).toContain('prepare_download');
     expect(r.text).not.toContain('same URL');
@@ -299,6 +300,28 @@ describe('a download over a real connection', { timeout: 20_000 }, () => {
     expect((await rawGet(s.port, url)).status).toBe(200);
   });
 
+  test.each([[403, 403], [404, 410]])('a %i from Mattermost whose body stops midway is answered with %i at the request timeout, and the same URL can be used again', async (status, answered) => {
+    const s = await listen(IDLE_UNREACHED);
+    let asked!: () => void;
+    const asking = new Promise<void>((ok) => { asked = ok; });
+    onFile = (req) => {
+      asked();
+      return new Response(new ReadableStream({ start: (c) => req.signal.addEventListener('abort', () => c.error(req.signal.reason)) }), { status });
+    };
+    const url = s.url();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const got = rawGet(s.port, url);
+      await asking;
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect((await got).status).toBe(answered);
+    } finally {
+      vi.useRealTimers();
+    }
+    onFile = () => new Response(PDF);
+    expect((await rawGet(s.port, url)).status).toBe(200);
+  });
+
   test('is refused with 429 without asking Mattermost while other users fill the overall concurrency limit, and the same URL can be used after', async () => {
     const limiter = new Limiter({ perUserConcurrency: 4, globalConcurrency: 1, perUserPerMin: 120, globalPerMin: 600 }, Date.now);
     const s = await listen(IDLE_UNREACHED, limiter);
@@ -369,8 +392,8 @@ describe('prepare_download', () => {
     ['a name with control characters', 'a\nb\tc.pdf', 'a_b_c.pdf'],
     ['a name with a right-to-left override and a line separator', 'invoice\u202Efdp.exe\u2028x', 'invoice_fdp.exe_x'],
     ['a name with characters Windows refuses', 'a:b*c?d<e>f|g.pdf', 'a_b_c_d_e_f_g.pdf'],
-    ['an emoji joined by a ZWJ, which is kept,', '👨\u200D💻.png', '👨\u200D💻.png'],
-    ['a Persian word with a ZWNJ, which is kept,', 'می\u200Cخواهم.txt', 'می\u200Cخواهم.txt'],
+    ['an emoji joined by a ZWJ, which is kept', '👨\u200D💻.png', '👨\u200D💻.png'],
+    ['a Persian word with a ZWNJ, which is kept', 'می\u200Cخواهم.txt', 'می\u200Cخواهم.txt'],
     ['a zero-width space, a BOM and a tag character', 'a\u200Bb\uFEFFc\u{E0041}.txt', 'a_b_c_.txt'],
     ['a name Windows reserves', 'con.txt', '_con.txt'],
     ['a name Windows reserves before the first of two dots', 'NUL.tar.gz', '_NUL.tar.gz'],
@@ -378,11 +401,11 @@ describe('prepare_download', () => {
     ['a name Windows reserves and a trailing dot', 'AUX.', '_AUX'],
     ['a name Windows reserves and a space before the extension', 'lpt9 .pdf', '_lpt9 .pdf'],
     ['a name Windows reserves behind a dash and before a dot', '-con.txt.', '_con.txt'],
-    ['COM0, which Windows does not reserve,', 'COM0.txt', 'COM0.txt'],
+    ['COM0, which Windows does not reserve', 'COM0.txt', 'COM0.txt'],
     ['a longer word starting with a reserved name', 'console.txt', 'console.txt'],
     ['trailing dots and spaces', 'a.pdf. .', 'a.pdf'],
-    ['a trailing full-width space, which is kept,', '報告書\u3000', '報告書\u3000'],
-  ])('suggests a file name with %s made safe for a shell path', async (_, name, safe) => {
+    ['a trailing full-width space, which is kept', '報告書\u3000', '報告書\u3000'],
+  ])('suggests a file name for %s', async (_, name, safe) => {
     const s = setup();
     info = { ...info, name };
     const r = await call(s, { file_id: FILE });

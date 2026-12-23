@@ -78,7 +78,7 @@ export class MmClient {
     return this.request(mmUserId, 'GET', path, undefined, signal, (res) => this.bytes(res, opts?.maxBytes), range);
   }
 
-  // Not leaving the timeout on the body handed to write, which may take longer than any request; it covers an error response until its body is read.
+  // Not leaving the timeout on the body handed to write, which may take longer than any request.
   callStream<T>(mmUserId: string, path: string, signal: AbortSignal | undefined, write: (res: Response) => Promise<T>): Promise<T> {
     return this.request(mmUserId, 'GET', path, undefined, signal, async (res, at) => {
       try {

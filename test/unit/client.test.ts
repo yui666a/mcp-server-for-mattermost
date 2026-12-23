@@ -674,7 +674,7 @@ test('callStream does not cut a body that takes longer than the call deadline on
   }
 });
 
-// As fetch does: an abort of the request's signal fails the body too.
+// Not a body deaf to the abort: fetch fails the body of an aborted request, and these tests rest on that.
 const stuckBody = (req: Request, init: ResponseInit): Response =>
   new Response(new ReadableStream({ start: (c) => req.signal.addEventListener('abort', () => c.error(req.signal.reason)) }), init);
 
@@ -759,6 +759,7 @@ describe('callStream timers', () => {
 
   test.each([
     ['a 403', () => mmError(403, 'api.context.permissions.app_error')],
+    ['a failed fetch', () => { throw new TypeError('fetch failed'); }],
     ['a redirect', () => new Response(null, { status: 302, headers: { location: 'http://elsewhere.example/' } })],
   ])('no timeout is left running after a call that ends in %s', async (_, answer) => {
     api = answer;
