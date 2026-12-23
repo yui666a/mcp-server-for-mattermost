@@ -960,7 +960,7 @@ describe('list_my_channels', () => {
     routes['GET /users/me/channels'] = () => channels().map((c) => (c.id === TIE || c.id === GM ? { ...c, last_post_at: now } : c));
     const second = await call('list_my_channels', { cursor: cursorIn(first) });
     expect(order(second)).toHaveLength(1);
-    expect(second).toContain('1 more channels were updated');
+    expect(second).toContain('1 more channel was updated');
     expect(second).toContain('Start again from the first page without a cursor.');
     expect(second).not.toContain('next_cursor');
     expect(second).not.toContain('(No more results)');

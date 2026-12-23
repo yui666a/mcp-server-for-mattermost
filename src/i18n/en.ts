@@ -3,11 +3,15 @@ const retry = " If you believe you have joined the channel, this may be a tempor
 const askAdmin = " If it persists, you may have been removed from the channel, or the read permission may have been removed in the server's permission settings; ask an administrator to check.";
 const joinCheckFailed = 'Could not check whether you have joined this channel (you have not joined, or Mattermost had a temporary failure).';
 
+// Not used for the fixed limits (cap, max, page): none of them is 1.
+const plural = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
+const dropped = (total: number, n: number, ids = '') => `Of the ${plural(total, 'attached file')}, Mattermost removed ${n}${ids}, so ${n === 1 ? 'it is' : 'they are'} not on the post`;
+
 export const en = {
   common: {
     unexpected: 'An unexpected error occurred while running the tool.',
     reauthorize: 'You need to log in to Mattermost again. Reconnect the connector.',
-    rateLimited: (sec: number) => `Too many calls. Retry after ${sec} seconds.`,
+    rateLimited: (sec: number) => `Too many calls. Retry after ${plural(sec, 'second')}.`,
     upstreamUnavailable: 'Cannot connect to Mattermost for the moment. Wait a while and retry.',
     mmError: (status: number) => `Mattermost returned an error (${status}).`,
     mmErrorWith: (status: number, message: string) => `Mattermost returned an error (${status}): ${message}`,
@@ -26,7 +30,7 @@ export const en = {
     list: (items: string[]) => items.join(', '),
     unknownType: 'unknown',
     fileLine: (id: string, type: string, size: number, dims: string, name: string) =>
-      `file_id: ${id}, type: ${type}, ${size} bytes${dims ? `, ${dims}` : ''}, name: ${name}`,
+      `file_id: ${id}, type: ${type}, ${plural(size, 'byte')}${dims ? `, ${dims}` : ''}, name: ${name}`,
     attachment: (line: string) => `Attachment: ${line}`,
     attachmentCount: (n: number) => `${n} attachment(s) (check with get_post)`,
     attachmentHidden: (n: number) => `${n} attachment(s) (cannot be shown or downloaded because of Mattermost's access control policy (ABAC))`,
@@ -45,7 +49,7 @@ export const en = {
     reactionsHead: 'Reactions: ',
     reactionItem: (emoji: string, total: number, names: string, hidden: number) =>
       `:${emoji}: ${total} (${names}${hidden ? `, ${hidden} more` : ''})`,
-    reactionsRest: (kinds: number, total: number) => `, ${kinds} more emoji (${total} reactions)`,
+    reactionsRest: (kinds: number, total: number) => `, ${kinds} more emoji (${plural(total, 'reaction')})`,
     reactionsExist: 'Has reactions (check with get_post)',
     postHead: (id: string, rootId: string) => `--- post_id: ${id}${rootId ? ` (reply to post_id: ${rootId})` : ''}`,
     edited: (time: string) => `Edited: ${time}`,
@@ -117,7 +121,7 @@ export const en = {
     fileEncodingGuessed: 'The encoding was guessed from the content. If the text is garbled, it may be another encoding such as Shift_JIS, EUC-JP, or Latin-1.',
     fileTailCut: 'The file ended with an incomplete character, so that part was removed.',
     fileFirstChars: (chars: number, bytes: number, atLeast: boolean) =>
-      `Only the first ${chars} characters were returned (the whole file is ${atLeast ? 'at least ' : ''}${bytes} bytes).`,
+      `Only the first ${plural(chars, 'character was', 'characters were')} returned (the whole file is ${atLeast ? 'at least ' : ''}${plural(bytes, 'byte')}).`,
     fileLabel: (line: string) => `File: ${line}`,
     imageTooBig: (px: number) => `The image is not returned because it is too large in width or height (the long side of the preview exceeds ${px}px).`,
     previewPlugin: 'Mattermost refused to fetch the preview (restricted by a plugin).',
@@ -170,7 +174,7 @@ export const en = {
     myChannelsUpdated: 'Channels updated after the previous page (may include ones already shown on earlier pages):',
     myChannelsMore: 'Continued:',
     noMyChannels: 'You belong to no channels.',
-    myChannelsRest: (n: number) => `(${n} more channels were updated and did not fit on this page. Start again from the first page without a cursor.)`,
+    myChannelsRest: (n: number) => `(${plural(n, 'more channel was', 'more channels were')} updated and did not fit on this page. Start again from the first page without a cursor.)`,
     typeLine: (kind: string) => `Type: ${kind}`,
     purposeLabel: 'Purpose',
     headerLabel: 'Header',
@@ -200,7 +204,7 @@ export const en = {
     unreadChannelsHead: 'Channels with unread posts (those with mentions first, then newest update first):',
     unreadThreadsHead: 'Threads with unread replies (newest last reply first):',
     noUnread: 'Nothing is unread.',
-    unreadRest: (n: number) => `(${n} more channels and threads were updated and did not fit on this page. Start again from the first page without a cursor.)`,
+    unreadRest: (n: number) => `(${plural(n, 'more channel or thread was', 'more channels and threads were')} updated and did not fit on this page. Start again from the first page without a cursor.)`,
     unreadChannelRow: (path: string, id: string, teamId: string | undefined, count: number, mentions: number, rootOnly: boolean, at: string, display: string) =>
       `- ${path} (channel_id: ${id}${teamId ? `, team_id: ${teamId}` : ''}) unread: ${count}, mentions: ${mentions}, ${rootOnly ? 'last root post' : 'last post'}: ${at}, display name: ${display}`,
     unreadThreadLine: (replies: number, mentions: number, at: string) => `Unread replies: ${replies}, unread mentions: ${mentions}, last reply: ${at}`,
@@ -320,7 +324,7 @@ export const en = {
     draftArchived: 'A draft cannot be saved in an archived channel.',
     draftForbidden: 'You do not have permission to save a draft in this channel.',
     uploadsFull: (max: number) => `You have ${max} upload URL(s) that are not used yet. Use them, or wait for their 10-minute expiry.`,
-    bytes: (n: number) => `${n} bytes`,
+    bytes: (n: number) => plural(n, 'byte'),
     uploadIssued: (maxFiles: number, limit: string) => `Issued an upload URL. It can be used once, within 10 minutes (up to ${maxFiles} files at a time, and the body sent, including the multipart framing, up to ${limit}).`,
     uploadConfirm: 'Before running it, show the user the file paths and the destination, and get confirmation.',
     uploadCurl: (url: string) => `curl -sS -F 'file=@<file path>' ${url}`,
@@ -335,7 +339,7 @@ export const en = {
     tooManyFiles: (max: number) => `You can send up to ${max} file(s) at a time.`,
     badFileName: (name: string) => `The file name "${name}" cannot be used. Use a name of 1 to 100 characters without / or \\ or control characters (with curl, -F 'file=@<path>;filename=<name>').`,
     uploaded: (channelId: string) => `Uploaded. Pass the following file_id to send_message's file_ids and post to the channel (channel_id: ${channelId}).`,
-    fileLine: (id: string, name: string, size: number) => `file_id: ${id} (${name}, ${size} bytes)`,
+    fileLine: (id: string, name: string, size: number) => `file_id: ${id} (${name}, ${plural(size, 'byte')})`,
     scheduleHint: "To schedule, pass it to schedule_message's file_ids.",
     sameUrl: 'Send again to the same URL.',
     newUrl: 'Issue a new URL with prepare_upload and send again.',
@@ -395,9 +399,9 @@ export const en = {
     noPermission: 'You do not have permission to post to this channel (for example, you left the channel or your permissions changed).',
     noPermissionFiles: 'You do not have permission to post to this channel or to attach files to it (for example, you left the channel or your permissions changed).',
     rootDeleted: 'Not posted because the root post of the thread being replied to was deleted.',
-    droppedHidden: (total: number, dropped: number) =>
-      `Of the ${total} attached files, Mattermost removed ${dropped}, so they are not on the post (you lack permission to download the files, so which ones were removed is unknown).`,
-    dropped: (total: number, n: number, ids: string) => `Of the ${total} attached files, Mattermost removed ${n} (${ids}), so they are not on the post.`,
+    droppedHidden: (total: number, n: number) =>
+      `${dropped(total, n)} (you lack permission to download the files, so which ones were removed is unknown).`,
+    dropped: (total: number, n: number, ids: string) => `${dropped(total, n, ` (${ids})`)}.`,
   },
   admin: {
     invalidatedUnattempted: 'Invalidated because the server was restored. Schedule the message again.',
@@ -465,7 +469,7 @@ export const en = {
     listHead: 'Followed threads (newest last reply first):',
     none: 'You follow no threads.',
     rest: (n: number) =>
-      `(${n} more threads had replies after the previous page and did not fit on this page. Start again from the first page without a cursor.)`,
+      `(${plural(n, 'more thread')} had replies after the previous page and did not fit on this page. Start again from the first page without a cursor.)`,
     rootLabel: (root: string) => `Thread (root post_id: ${root})`,
     followNotShown: ' Threads of channels you have not joined do not appear in the list or in notifications even if followed.',
     alreadyFollowing: (label: string) => `${label} is already followed.`,

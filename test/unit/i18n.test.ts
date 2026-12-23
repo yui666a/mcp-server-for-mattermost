@@ -55,3 +55,29 @@ describe('sentences joined with no separator', () => {
     expect(keysOf(ja, (t) => t.startsWith(' ')).filter((k) => JOINED.includes(k))).toEqual([]);
   });
 });
+
+test.each([
+  ['a wait', (n: number) => en.common.rateLimited(n),
+    'Too many calls. Retry after 1 second.', 'Too many calls. Retry after 2 seconds.'],
+  ['an attached file', (n: number) => en.format.fileLine('f', 'text/plain', n, '', 'a.txt'),
+    'file_id: f, type: text/plain, 1 byte, name: a.txt', 'file_id: f, type: text/plain, 2 bytes, name: a.txt'],
+  ['an uploaded file', (n: number) => en.upload.fileLine('f', 'a.txt', n), 'file_id: f (a.txt, 1 byte)', 'file_id: f (a.txt, 2 bytes)'],
+  ['a size', (n: number) => en.send.bytes(n), '1 byte', '2 bytes'],
+  ['a file cut at its beginning', (n: number) => en.read.fileFirstChars(n, n, true),
+    'Only the first 1 character was returned (the whole file is at least 1 byte).', 'Only the first 2 characters were returned (the whole file is at least 2 bytes).'],
+  ['the reactions left out', (n: number) => en.format.reactionsRest(3, n), ', 3 more emoji (1 reaction)', ', 3 more emoji (2 reactions)'],
+  ['the channels left out', (n: number) => en.read.myChannelsRest(n),
+    '(1 more channel was updated and did not fit on this page. Start again from the first page without a cursor.)', '(2 more channels were updated and did not fit on this page. Start again from the first page without a cursor.)'],
+  ['the unread channels and threads left out', (n: number) => en.read.unreadRest(n),
+    '(1 more channel or thread was updated and did not fit on this page. Start again from the first page without a cursor.)', '(2 more channels and threads were updated and did not fit on this page. Start again from the first page without a cursor.)'],
+  ['the followed threads left out', (n: number) => en.threads.rest(n),
+    '(1 more thread had replies after the previous page and did not fit on this page. Start again from the first page without a cursor.)', '(2 more threads had replies after the previous page and did not fit on this page. Start again from the first page without a cursor.)'],
+  ['the files removed from a post', (n: number) => en.scheduler.dropped(n, n, 'f'),
+    'Of the 1 attached file, Mattermost removed 1 (f), so it is not on the post.', 'Of the 2 attached files, Mattermost removed 2 (f), so they are not on the post.'],
+  ['the files removed from a post without saying which', (n: number) => en.scheduler.droppedHidden(n, n),
+    'Of the 1 attached file, Mattermost removed 1, so it is not on the post (you lack permission to download the files, so which ones were removed is unknown).',
+    'Of the 2 attached files, Mattermost removed 2, so they are not on the post (you lack permission to download the files, so which ones were removed is unknown).'],
+])('in English, the text for %s agrees in number with 1 and with more', (_, say, one, two) => {
+  expect(say(1)).toBe(one);
+  expect(say(2)).toBe(two);
+});

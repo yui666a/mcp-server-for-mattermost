@@ -154,7 +154,7 @@ describe('POST /mcp/upload/:token', () => {
     const r = await s.req.post(url).attach('file', Buffer.from('x'), 'a.txt').attach('file', Buffer.from('y'), 'b.txt');
     expect(r.status).toBe(502);
     expect(r.text).toContain('Issue a new URL');
-    expect(r.text).toContain(`file_id: ${fileId(0)} (a.txt, 1 bytes)`);
+    expect(r.text).toContain(`file_id: ${fileId(0)} (a.txt, 1 byte)`);
     expect(s.store.uploadedFiles(UID, [fileId(0)])).toHaveLength(1);
     expect((await s.req.post(url).attach('file', Buffer.from('x'), 'a.txt')).status).toBe(404);
   });

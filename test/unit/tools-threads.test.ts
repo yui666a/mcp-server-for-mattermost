@@ -245,7 +245,7 @@ describe('list_followed_threads', () => {
     routes[`GET /users/${U1}/teams/${T1}/threads`] = () => page([thread(TH1, CH1, now), thread(TH_DM, DM, now + 1)]);
     const second = await call('list_followed_threads', { cursor: cursorIn(first.text) });
     expect(order(second.text)).toEqual([TH_DM]);
-    expect(second.text).toContain('(1 more threads had replies after the previous page and did not fit on this page. Start again from the first page without a cursor.)');
+    expect(second.text).toContain('(1 more thread had replies after the previous page and did not fit on this page. Start again from the first page without a cursor.)');
     expect(cursorIn(second.text)).toBeUndefined();
   });
 

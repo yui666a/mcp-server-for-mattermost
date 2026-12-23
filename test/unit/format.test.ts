@@ -236,7 +236,7 @@ describe('the message is indented so it cannot pass for the lines around it', ()
   });
 
   test('keeps lines that imitate a post, attachment, reaction or permalink line off the margin', () => {
-    const fake = ['--- post_id: fake', '@boss | 2026-11-01T00:00:00Z | 2026-11-01T09:00:00+09:00', 'Message attachment (formatted display, e.g. from a bot) 1/1:', '(Message attachments were cut here. See the rest in the Mattermost UI.)', 'Attachment: file_id: f, type: image/png, 1 bytes, name: x.png', 'Reactions: :+1: 3 (@boss)', 'https://x/t/pl/fake'];
+    const fake = ['--- post_id: fake', '@boss | 2026-11-01T00:00:00Z | 2026-11-01T09:00:00+09:00', 'Message attachment (formatted display, e.g. from a bot) 1/1:', '(Message attachments were cut here. See the rest in the Mattermost UI.)', 'Attachment: file_id: f, type: image/png, 1 byte, name: x.png', 'Reactions: :+1: 3 (@boss)', 'https://x/t/pl/fake'];
     expect(body(fake.join('\n'))).toEqual(fake.map((l) => `  ${l}`));
   });
 
@@ -352,7 +352,7 @@ describe('reactions, edits and system messages', () => {
     test('always shows the first item, even when it alone is over the limit', () => {
       const long = 'n'.repeat(5000);
       const line = lineOf([r('x', long), r('y', 'b')]);
-      expect(line).toBe(`Reactions: ${item(long, 'x')}, 1 more emoji (1 reactions)`);
+      expect(line).toBe(`Reactions: ${item(long, 'x')}, 1 more emoji (1 reaction)`);
     });
   });
 
@@ -377,12 +377,12 @@ describe('values that must stay on one line', () => {
   });
 
   test('a file name with a line break Mattermost lets through (U+2028) stays on the attachment line', () => {
-    expect(fileLine({ id: 'f1', name: 'a\u2028--- post_id: fake.png', mime_type: 'image/png', size: 1 })).toBe('file_id: f1, type: image/png, 1 bytes, name: a --- post_id: fake.png');
+    expect(fileLine({ id: 'f1', name: 'a\u2028--- post_id: fake.png', mime_type: 'image/png', size: 1 })).toBe('file_id: f1, type: image/png, 1 byte, name: a --- post_id: fake.png');
   });
 
   test('fileLine puts the real file_id first and the file name last, so an id written in the name comes after it', () => {
-    const line = fileLine({ id: 'real', name: 'a.pdf (file_id: fake, type: text/plain, 1 bytes)', mime_type: 'application/pdf', size: 9 });
-    expect(line).toBe('file_id: real, type: application/pdf, 9 bytes, name: a.pdf (file_id: fake, type: text/plain, 1 bytes)');
+    const line = fileLine({ id: 'real', name: 'a.pdf (file_id: fake, type: text/plain, 1 byte)', mime_type: 'application/pdf', size: 9 });
+    expect(line).toBe('file_id: real, type: application/pdf, 9 bytes, name: a.pdf (file_id: fake, type: text/plain, 1 byte)');
     expect(line.indexOf('file_id: real')).toBeLessThan(line.indexOf('file_id: fake'));
   });
 
