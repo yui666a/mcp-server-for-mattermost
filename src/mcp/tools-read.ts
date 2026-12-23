@@ -60,12 +60,13 @@ function imageType(b: Uint8Array): string | undefined {
 // Not the name as given: the poster chose it, and the AI puts it into a shell command.
 export const safeFileName = (name: string, fileId: string): string =>
   name
-    // Not U+200C and U+200D: emoji and Persian or Indic names need them, and they cannot reorder what is shown.
-    .replace(/[/\\\p{Cc}\p{Zl}\p{Zp}'"\u2018-\u201e`$:*?<>|]|(?![\u200c\u200d])\p{Cf}/gu, '_')
-    .replace(/^[-.\u200c\u200d]+/, '')
+    .normalize('NFKC')
     // Not /[. ]+$/: on a long run followed by another character it is tried again from every position of the run.
     .replace(/(?<![. ])[. ]+$/, '')
-    .replace(/^(?=(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]) *(?:\.|$))/i, '_') || fileId;
+    .replace(/^[-.\p{Zs}\u30fc\u200c\u200d]+/u, '')
+    // Not U+200C and U+200D: emoji and Persian or Indic names need them, and they cannot reorder what is shown.
+    .replace(/[^\p{L}\p{M}\p{N}\p{Emoji_Presentation}._\-\u200c\u200d\u3001\u3002\u300c-\u3011]|[\u0160\u0161\u01c0-\u01c3\u02b0-\u02ff\u0300-\u030e\u0327\u20dd\u3007]/gu, '_')
+    .replace(/^(?=(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$))/i, '_') || fileId;
 
 type Decoded = { text: string; encoding: string; guessed: boolean; cutTail: boolean };
 const KANA = /[\u3041-\u3096\u30a1-\u30fa]/;
