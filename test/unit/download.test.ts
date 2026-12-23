@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { downloadHandler } from '../../src/download.ts';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { makeApp } from './helpers.ts';
+import { makeApp, SLOW } from './helpers.ts';
 
 const UID = 'u'.repeat(26);
 const FILE = 'f'.repeat(26);
@@ -143,7 +143,7 @@ describe('GET /mcp/download/:token', () => {
   });
 });
 
-function rawGet(port: number, path: string, opts: { leaveAfterData?: boolean; leaveAfterMs?: number } = {}) {
+function rawGet(port: number, path: string, opts: { leaveAfterData?: boolean; leaveOn?: Promise<unknown> } = {}) {
   return new Promise<{ status?: number; bytes: number; error?: string }>((resolve) => {
     const got: { status?: number; bytes: number; error?: string } = { bytes: 0 };
     const req = httpRequest({ port, path }, (res) => {
@@ -156,7 +156,7 @@ function rawGet(port: number, path: string, opts: { leaveAfterData?: boolean; le
       res.on('close', () => resolve(got));
     });
     req.on('error', (e) => { got.error = (e as NodeJS.ErrnoException).code; resolve(got); });
-    if (opts.leaveAfterMs !== undefined) setTimeout(() => req.destroy(), opts.leaveAfterMs);
+    void opts.leaveOn?.then(() => req.destroy());
     req.end();
   });
 }
@@ -187,7 +187,7 @@ describe('a body that does not come to its end', { timeout: 20_000 }, () => {
     expect(r.bytes).toBe(bytes);
     expect(r.error).toBeDefined();
     // Waited for: the server logs after cutting the connection, which the client may see first.
-    await vi.waitFor(() => expect(logged()[0]).toMatchObject({ outcome: 'stalled', bytes }));
+    await vi.waitFor(() => expect(logged()[0]).toMatchObject({ outcome: 'stalled', bytes }), SLOW);
     expect((await rawGet(s.port, url)).status).toBe(404);
   });
 
@@ -198,7 +198,7 @@ describe('a body that does not come to its end', { timeout: 20_000 }, () => {
     const url = s.url();
     const r = await rawGet(s.port, url);
     expect(r.error).toBeDefined();
-    await vi.waitFor(() => expect(logged()[0]).toMatchObject({ outcome: 'upstream_failed' }));
+    await vi.waitFor(() => expect(logged()[0]).toMatchObject({ outcome: 'upstream_failed' }), SLOW);
     expect((await rawGet(s.port, url)).status).toBe(404);
   });
 
@@ -207,16 +207,22 @@ describe('a body that does not come to its end', { timeout: 20_000 }, () => {
     const cancelled = vi.fn();
     onFile = () => new Response(new ReadableStream({ start: (c) => c.enqueue(Uint8Array.from([1, 2])), cancel: cancelled }), { headers: { 'content-length': '100' } });
     await rawGet(s.port, s.url(), { leaveAfterData: true });
-    await vi.waitFor(() => expect(logged()[0]).toMatchObject({ outcome: 'client_gone' }));
-    await vi.waitFor(() => expect(cancelled).toHaveBeenCalled());
+    await vi.waitFor(() => expect(logged()[0]).toMatchObject({ outcome: 'client_gone' }), SLOW);
+    await vi.waitFor(() => expect(cancelled).toHaveBeenCalled(), SLOW);
   });
 
   test('gives the URL back when the client leaves before Mattermost answers, logged as client_gone', async () => {
     const s = await listen();
-    onFile = (req) => new Promise((_ok, fail) => req.signal.addEventListener('abort', () => fail(req.signal.reason)));
+    let asked!: () => void;
+    const asking = new Promise<void>((ok) => { asked = ok; });
+    onFile = (req) => {
+      asked();
+      return new Promise((_ok, fail) => req.signal.addEventListener('abort', () => fail(req.signal.reason)));
+    };
     const url = s.url();
-    await rawGet(s.port, url, { leaveAfterMs: 100 });
-    await vi.waitFor(() => expect(logged()[0]).toMatchObject({ outcome: 'client_gone', bytes: 0 }));
+    // Left once Mattermost is asked rather than after a fixed time: on a busy machine the time can run out before the request reaches the server.
+    await rawGet(s.port, url, { leaveOn: asking });
+    await vi.waitFor(() => expect(logged()[0]).toMatchObject({ outcome: 'client_gone', bytes: 0 }), SLOW);
     onFile = () => new Response(PDF);
     expect((await rawGet(s.port, url)).status).toBe(200);
   });
