@@ -9,6 +9,7 @@ export function strictArgs<T extends z.ZodRawShape>(shape: T, hints: Record<stri
     error: (iss) => {
       if (iss.code !== 'unrecognized_keys') return undefined;
       const notes = new Set(iss.keys.filter((k) => Object.hasOwn(hints, k)).map((k) => hints[k]));
+      // Not join(' '): each hint brings its own separator (see the top of i18n/en.ts).
       return [msg().common.argsRejected(iss.keys.join(', ')), ...notes].join('');
     },
   });

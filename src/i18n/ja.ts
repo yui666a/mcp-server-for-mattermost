@@ -1,5 +1,9 @@
 import type { Messages } from './en.ts';
 
+const retry = '参加しているはずなら、Mattermost の一時的な障害の可能性があります。少し待ってから再試行してください。';
+const askAdmin = '続くなら、チャンネルから外されたか、サーバーの権限の設定で読む権限が外されている可能性があるので、管理者に確かめてください。';
+const joinCheckFailed = 'このチャンネルに参加しているかを確かめられませんでした（参加していないか、Mattermost の一時的な障害）。';
+
 export const ja: Messages = {
   common: {
     unexpected: 'ツールの実行中に予期しないエラーが発生しました。',
@@ -8,12 +12,12 @@ export const ja: Messages = {
     upstreamUnavailable: 'Mattermost に一時的に接続できません。しばらくしてから再試行してください。',
     mmError: (status: number) => `Mattermost がエラーを返しました（${status}）。`,
     mmErrorWith: (status: number, message: string) => `Mattermost がエラーを返しました（${status}）: ${message}`,
-    retry: '参加しているはずなら、Mattermost の一時的な障害の可能性があります。少し待ってから再試行してください。',
+    retry,
     retrySoon: '参加しているはずなら、少し待ってから再試行してください。',
-    askAdmin: '続くなら、チャンネルから外されたか、サーバーの権限の設定で読む権限が外されている可能性があるので、管理者に確かめてください。',
-    joinCheckFailed: 'このチャンネルに参加しているかを確かめられませんでした（参加していないか、Mattermost の一時的な障害）。',
+    askAdmin,
+    joinCheckFailed,
     notJoined: 'このチャンネルに参加していません。',
-    postForbidden: 'この投稿を見る権限がありません（参加していない非公開チャンネルなど）。参加しているはずなら、Mattermost の一時的な障害の可能性があります。少し待ってから再試行してください。続くなら、チャンネルから外されたか、サーバーの権限の設定で読む権限が外されている可能性があるので、管理者に確かめてください。',
+    postForbidden: `この投稿を見る権限がありません（参加していない非公開チャンネルなど）。${retry}${askAdmin}`,
     badCursor: 'cursor が不正です。前回の出力の next_cursor をそのまま渡してください。',
     argsRejected: (keys: string) => `受けない引数です: ${keys}。ツールの引数（inputSchema）にあるものだけを渡してください。`,
   },
@@ -478,7 +482,7 @@ export const ja: Messages = {
     notMemberSave: '参加していないチャンネルの投稿は保存できません。',
     notMemberPin: '参加していないチャンネルの投稿はピン留めできません。',
     notMemberUnpin: '参加していないチャンネルの投稿のピン留めは外せません。',
-    joinCheck: (notMember: string) => `このチャンネルに参加しているかを確かめられませんでした（参加していないか、Mattermost の一時的な障害）。${notMember}`,
+    joinCheck: (notMember: string) => `${joinCheckFailed}${notMember}`,
     pinSystem: 'システムメッセージはピン留めできません。',
     pinArchived: 'アーカイブ済みのチャンネルの投稿のピン留めは変えられません。',
     pinTimeLimit: 'このサーバーでは、投稿から時間が経った投稿のピン留めは変えられません（編集の期限の設定による）。',

@@ -1,3 +1,8 @@
+// Not joined with a space by the callers: Japanese puts none between sentences. So an English text that follows another sentence or word with no separator starts with a space, and its Japanese one does not.
+const retry = " If you should be a member, this may be a temporary Mattermost failure. Wait a moment and retry.";
+const askAdmin = " If it persists, you may have been removed from the channel, or the read permission may have been removed in the server's permission settings; ask an administrator to check.";
+const joinCheckFailed = 'Could not check whether you have joined this channel (you have not joined, or Mattermost had a temporary failure).';
+
 export const en = {
   common: {
     unexpected: 'An unexpected error occurred while running the tool.',
@@ -6,13 +11,13 @@ export const en = {
     upstreamUnavailable: 'Cannot connect to Mattermost for the moment. Wait a while and retry.',
     mmError: (status: number) => `Mattermost returned an error (${status}).`,
     mmErrorWith: (status: number, message: string) => `Mattermost returned an error (${status}): ${message}`,
-    // Not joined by the caller: the Japanese text has no space between sentences, so the English ones that follow another sentence start with one.
-    retry: " If you should be a member, this may be a temporary Mattermost failure. Wait a moment and retry.",
+    retry,
+    // Not retry: the text before it already names a temporary failure as a cause.
     retrySoon: ' If you should be a member, wait a moment and retry.',
-    askAdmin: " If it persists, you may have been removed from the channel, or the read permission may have been removed in the server's permission settings; ask an administrator to check.",
-    joinCheckFailed: 'Could not check whether you have joined this channel (you have not joined, or Mattermost had a temporary failure).',
+    askAdmin,
+    joinCheckFailed,
     notJoined: 'You have not joined this channel.',
-    postForbidden: "You do not have permission to view this post (for example, in a private channel you have not joined). If you should be a member, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server's permission settings; ask an administrator to check.",
+    postForbidden: `You do not have permission to view this post (for example, in a private channel you have not joined).${retry}${askAdmin}`,
     badCursor: 'The cursor is invalid. Pass next_cursor from the previous output as it is.',
     argsRejected: (keys: string) => `Arguments not accepted: ${keys}. Pass only those defined in the tool's arguments (inputSchema).`,
   },
@@ -205,10 +210,10 @@ export const en = {
     untilNeedsSince: 'Give until together with since.',
     sinceWithFrom: 'since and from cannot be given together. With since, posts are read oldest first from that time.',
     untilBeforeSince: 'until must be later than since.',
-    cursorGone: '(The post the cursor started from or the posts after it may have been deleted, or many posts share the same millisecond, so the rest may have been missed. ',
+    cursorGone: '(The post the cursor started from or the posts after it may have been deleted, or many posts share the same millisecond, so the rest may have been missed.',
     readAgainSince: (untilSame: boolean) =>
-      `Pass the time of the last post on the previous page as since to read again from that position, oldest first. Posts of that time may appear again, and replies are included${untilSame ? '. Pass until with the same value as before' : ''}. If many posts share the same millisecond, read again with a larger limit to miss fewer.)`,
-    readAgainLatest: 'Call without a cursor to read again from the latest. If many posts share the same millisecond, read again with a larger limit to miss fewer.)',
+      ` Pass the time of the last post on the previous page as since to read again from that position, oldest first. Posts of that time may appear again, and replies are included${untilSame ? '. Pass until with the same value as before' : ''}. If many posts share the same millisecond, read again with a larger limit to miss fewer.)`,
+    readAgainLatest: ' Call without a cursor to read again from the latest. If many posts share the same millisecond, read again with a larger limit to miss fewer.)',
     unreadRootsOnly: 'From the first unread post, oldest first (collapsed threads (CRT) are on, so root posts only. Replies can be read with the unread threads of get_unreads and with read_thread)',
     unreadAll: 'From the first unread post, oldest first (replies included)',
     noPostsHere: 'No posts.',
@@ -244,7 +249,6 @@ export const en = {
     timeZoneUnset: 'Time zone: not set',
     presenceLine: (p: string) => `Presence: ${p}`,
     presenceFailed: 'could not be fetched',
-    // Appended to the status with no separator, so the English forms start with a space.
     presenceDndEnd: (t: string) => ` (until: ${t})`,
     presenceManual: ' (set manually)',
   },
@@ -404,7 +408,6 @@ export const en = {
     channelNamed: (c: string) => `Channel "${c}"`,
     threadNamed: (id: string) => `Thread (post_id: ${id})`,
     channelLabel: (id: string, archived: boolean) => `Channel (channel_id: ${id}${archived ? ', archived' : ''})`,
-    // Appended after the result sentence with no separator, so the English form starts with a space.
     displayName: (name: string) => ` (display name: ${name})`,
     itemFailed: (label: string, why: string, tail: string) => `- ${label}: Could not mark it read. ${why}${tail}`,
     itemInterrupted: (label: string, maybe: boolean, tail: string) =>
@@ -433,7 +436,6 @@ export const en = {
     threadNotJoined: 'You have not joined the channel of this thread. Threads of channels you have not joined are not counted as unread, so there is nothing to mark read.',
     notFollowing: 'You do not follow this thread, so it has no read state (replies in threads you do not follow are not counted as unread). To follow it, use follow_thread (replies up to the time you follow are marked read).',
     mentionCleared: (hasLast: boolean) => `${hasLast ? 'Already read up to last_post_id' : 'Already read'} (the remaining mention was cleared).`,
-    // Appended after the sentence before it, so the English forms start with a space.
     mentionNotCleared: (why: string) => ` However, the mention on the reply exactly at the position could not be cleared. ${why}`,
     mentionInterrupted: (read: string, maybe: boolean) =>
       `${read} However, it was interrupted ${maybe ? 'in the middle of the write that clears the mention on the reply exactly at the position (it is unknown whether it was cleared)' : 'before clearing the mention on the reply exactly at the position'}.`,
@@ -464,7 +466,6 @@ export const en = {
     rest: (n: number) =>
       `(${n} more threads had replies after the previous page and did not fit on this page. Start again from the first page without a cursor.)`,
     rootLabel: (root: string) => `Thread (root post_id: ${root})`,
-    // Appended after the sentence before it, so the English forms start with a space.
     followNotShown: ' Threads of channels you have not joined do not appear in the list or in notifications even if followed.',
     alreadyFollowing: (label: string) => `${label} is already followed.`,
     followed: (label: string) => `${label} is now followed. Replies up to this point are marked as read (Mattermost behavior).`,
@@ -481,9 +482,8 @@ export const en = {
     notMemberSave: 'You cannot save posts in a channel you have not joined.',
     notMemberPin: 'You cannot pin posts in a channel you have not joined.',
     notMemberUnpin: 'You cannot unpin posts in a channel you have not joined.',
-    // notMember is also the whole text for a 404, so the English form puts the separator here.
-    joinCheck: (notMember: string) =>
-      `Could not check whether you have joined this channel (you have not joined, or Mattermost had a temporary failure). ${notMember}`,
+    // Not starting notMember with a space instead: it is also the whole text for a 404.
+    joinCheck: (notMember: string) => `${joinCheckFailed} ${notMember}`,
     pinSystem: 'System messages cannot be pinned.',
     pinArchived: 'The pin state of posts in an archived channel cannot be changed.',
     pinTimeLimit: 'On this server, the pin state of a post cannot be changed after some time has passed since it was posted (depending on the edit time limit setting).',

@@ -454,6 +454,21 @@ describe('mark_as_read for threads', () => {
     expect(r.text).not.toContain('with the same last_post_id');
   });
 
+  test.each([
+    ['権限がありません。', '権限がありません。'],
+    ['権限がありません！', '権限がありません！'],
+    ['Really?', 'Really?'],
+    ['You do not have permission. ', 'You do not have permission.'],
+    ['No permission', 'No permission.'],
+  ])('ends the reason clearing the mention failed ("%s") as one sentence, whatever language Mattermost answers in', async (message, sentence) => {
+    routes = threads({
+      [`PUT /users/u1/teams/${TEAM}/threads/${ROOT}/read/1006`]: () => read({ unread_mentions: 1 }),
+      [`PUT /users/u1/teams/${TEAM}/threads/${ROOT}/read/1007`]: () => Response.json({ id: 'x', message, status_code: 403 }, { status: 403 }),
+    });
+    const r = await setup().call({ threads: [{ post_id: ROOT, last_post_id: id(5) }] });
+    expect(r.text).toContain(`could not be cleared. Mattermost returned an error (403): ${sentence} Running this thread again with`);
+  });
+
   test('reports a thread already read past the position as read when clearing its mention fails', async () => {
     routes = threads({
       [`GET /users/u1/teams/${TEAM}/threads/${ROOT}`]: () => state(1008, { unread_mentions: 1 }),
