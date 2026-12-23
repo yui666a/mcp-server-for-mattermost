@@ -362,7 +362,8 @@ type Draft = {
   channel_id: string; root_id: string; message: string; type?: string; file_ids?: string[];
   priority?: { priority?: string; requested_ack?: boolean; persistent_notifications?: boolean };
 };
-const disabled = (): [number, string, string] => [501, 'api.drafts.disabled.app_error', msg().send.draftSyncDisabled];
+const DRAFTS_DISABLED = 'api.drafts.disabled.app_error';
+const disabled = (): [number, string, string] => [501, DRAFTS_DISABLED, msg().send.draftSyncDisabled];
 
 // Refused rather than saved: with sync off the webapp neither loads the draft nor shows its own unsent text to the check below.
 async function syncDraftsOff(mm: Mm, uid: string): Promise<boolean> {
@@ -463,7 +464,7 @@ async function clearSentDraft(mm: Mm, uid: string, ch: ChannelRef, rootId: strin
   try {
     return await withDraftLock(uid, ch.id, rootId, () => clearLocked(quick, uid, ch, rootId, message), stop);
   } catch (e) {
-    if (e instanceof MmError && e.status === 501 && e.id === disabled()[1]) return '';
+    if (e instanceof MmError && e.status === 501 && e.id === DRAFTS_DISABLED) return '';
     // Not logged when the client gave up: the request was cancelled, not the cleanup broken.
     if (client?.aborted) return '';
     log('draft_cleanup_failed', { mm_user_id: uid, channel_id: ch.id, name: (e as Error)?.name, ...(e instanceof TooLateToDelete ? { skipped: 'delete' } : {}), ...(e instanceof MmError ? { status: e.status, id: e.id } : {}) });
@@ -503,7 +504,7 @@ export async function saveDraft(mm: Mm, uid: string, args: DraftArgs): Promise<C
   const ch = await resolveChannel(mm, uid, args.channel, { create: createsDirect(rootId, []) });
   // Checked here rather than left to Mattermost: it saves a draft on any root_id, and one on a reply never shows in any thread.
   if (rootId) await checkRoot(mm, uid, rootId, ch);
-  const where = msg().send.destination(ch.id, rootId || undefined, oneLine(ch.displayName || ch.name));
+  const where = msg().send.destination(ch.id, rootId, oneLine(ch.displayName || ch.name));
   // Not locking the resolving above: one call may take tens of seconds, and a send_message cleanup waiting behind it would always run out of time.
   // Not leaving the list and the save unlocked: a save made between the cleanup's list and its DELETE would be the draft it deletes.
   const same = await withDraftLock(uid, ch.id, rootId, () => saveLocked(mm, uid, ch, rootId, args, where));

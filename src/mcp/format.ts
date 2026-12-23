@@ -49,7 +49,7 @@ export const lines = (s: string): string[] => s.split(LINE_BREAK);
 // A space rather than nothing: the words on either side of a break would otherwise run together into another word.
 export const oneLine = (s: string): string => lines(s).join(' ');
 
-// Not the name first: a name written as "（file_id: …）" would then come before the real id.
+// Not the name first: a name written like the id field would then come before the real id.
 export const fileLine = (f: MmFileInfo): string =>
   msg().format.fileLine(f.id, oneLine(f.mime_type) || msg().format.unknownType, f.size, f.width && f.height ? `${f.width}x${f.height}` : '', oneLine(f.name));
 

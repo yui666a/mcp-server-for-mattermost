@@ -193,10 +193,10 @@ export function render({ lines, next, posts = [], notes = [] }: Page): string {
 // Not writing an unknown partner as @<user_id>: it would be taken for a username and passed to tools that look users up by name.
 export const dmPartner = (username: string | undefined, userId: string) => (username ? `@${username}` : msg().read.unknownUser(userId));
 
-// archived is a field rather than words added to the display name: a display name written as "（アーカイブ済み）" would otherwise pass for one.
+// Not marking archived with words added to the display name: a display name written like that mark would pass for one.
 export function channelLines(c: ChannelRef & { archived?: boolean }): string[] {
   return [
-    // Not the display name first: a name written as "（name: …、channel_id: …）" would then come before the real id.
+    // Not the display name first: a name written like the name and id fields would then come before the real ones.
     msg().read.channelLine(c.id, c.name, !!c.archived, oneLine(c.displayName) || c.name),
     c.teamId ? msg().read.teamLine(c.teamName, c.teamId) : msg().read.noTeam,
   ];
@@ -218,7 +218,7 @@ function postChannelError(e: unknown): never {
   throw e;
 }
 
-// Not the channel first on a shared line: the display name, written by users, would then sit before the real team, and a name ending in "| チーム: …（team_id: …）" would be read first.
+// Not the channel first on a shared line: the display name, written by users, would then sit before the real team, and a name ending like a team field would be read first.
 export function channelInline(c: ChannelRef & { archived?: boolean }): string {
   const [channel, team] = channelLines(c);
   return `${team} | ${channel}`;

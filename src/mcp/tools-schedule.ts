@@ -18,7 +18,7 @@ const STATUSES = ['pending', 'sending', 'posted', 'failed'] as const;
 
 const POST_ID = idArg;
 const MESSAGE = z.string().min(1).max(16383);
-const at = () => z.string().describe(msg().descriptions.scheduleAt(whenForm()));
+const atArg = () => z.string().describe(msg().descriptions.scheduleAt(whenForm()));
 const idArgOf = () => z.string().overwrite(unformat).min(1).max(100).describe(msg().descriptions.scheduleId);
 
 function when(at: string): number {
@@ -32,7 +32,7 @@ const scheduleArgs = () => strictArgs({
   channel: z.string().min(1).describe(msg().descriptions.draftChannel),
   message: MESSAGE,
   root_id: POST_ID.optional().describe(msg().descriptions.scheduleRootId),
-  at: at(),
+  at: atArg(),
   file_ids: z.array(idArg).min(1).max(MAX_UPLOAD_FILES).optional()
     .describe(msg().descriptions.fileIds),
 }, {
@@ -135,7 +135,7 @@ async function row(s: Scheduled, name: string | undefined, teamOf: (channelId: s
   const out = [
     `--- ${t.idLine(s.id)}`,
     t.status(t.statuses[s.status]),
-    // Not the display name first: one written as "（channel_id: …）" would then come before the real id.
+    // Not the display name first: one written like the id field would then come before the real id.
     t.destination(s.channelId, s.rootId, name || undefined),
     t.time(formatTime(s.scheduledAt)),
   ];
@@ -165,7 +165,7 @@ async function row(s: Scheduled, name: string | undefined, teamOf: (channelId: s
 
 const updateArgs = () => {
   const unchangeable = msg().schedule.unchangeable;
-  return strictArgs({ id: idArgOf(), message: MESSAGE.optional().describe(msg().descriptions.updateMessage), at: at().optional() },
+  return strictArgs({ id: idArgOf(), message: MESSAGE.optional().describe(msg().descriptions.updateMessage), at: atArg().optional() },
     { file_ids: unchangeable, files: unchangeable, channel: unchangeable, root_id: unchangeable });
 };
 
