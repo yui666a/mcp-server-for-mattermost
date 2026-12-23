@@ -2,6 +2,7 @@ import { request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { downloadHandler } from '../../src/download.ts';
+import { ja } from '../../src/i18n/ja.ts';
 import { safeFileName } from '../../src/mcp/tools-read.ts';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { makeApp, SLOW } from './helpers.ts';
@@ -120,13 +121,16 @@ describe('GET /mcp/download/:token', () => {
     expect(r.text).not.toContain('same URL');
   });
 
-  test('a file deleted after the URL was issued answers 410, not a status that invites a retry', async () => {
+  test('a file Mattermost cannot find answers 410, saying to retry the same URL, then issue a new one, then check the Mattermost screen, and the same URL can be used again', async () => {
     const s = setup();
+    const url = s.url();
     onFile = () => Response.json({ id: 'app.file_info.get.app_error', message: 'gone' }, { status: 404 });
-    const r = await s.req.get(s.url());
+    const r = await s.req.get(url);
     expect(r.status).toBe(410);
-    expect(r.text).toContain('deleted');
-    expect(r.text).not.toContain('same URL');
+    expect(r.text).toContain('deleted, or cannot be read from storage');
+    expect(r.text).toMatch(/Wait a moment and retry the same URL.*still 410, issue a new URL with prepare_download.*new URL also answers 410, ask the user.*opens on the Mattermost screen/);
+    onFile = () => new Response(PDF);
+    expect((await get(s, url)).status).toBe(200);
   });
 
   test('passes no Content-Length for a compressed response, whose length fetch does not match to the bytes it decodes', async () => {
@@ -253,6 +257,15 @@ describe('prepare_download', () => {
     expect(m).not.toBeNull();
     const path = new URL(m![1]).pathname;
     expect((await get(s, path)).status).toBe(200);
+  });
+
+  test('explains 410 as curl -f hides its text: retry the same URL, then issue a new one, then check the Mattermost screen', async () => {
+    const { text } = await call(setup(), { file_id: FILE });
+    expect(text).toMatch(/410 means the file was deleted or cannot be read from storage[^;]*wait a moment and retry the same URL[^;]*still 410, issue a new URL; if the new URL also answers 410, ask the user[^;]*opens on the Mattermost screen;/);
+  });
+
+  test.each(['gone', 'statuses'] as const)('gives the same guidance on 410 in Japanese (%s)', (key) => {
+    expect(ja.download[key]).toMatch(/少し待ってから同じ URL で再試行し、それでも 410 なら[^。]*発行し直してください。発行し直した URL でも 410 なら、Mattermost の画面でファイルを開けるか、利用者に確かめてもらってください。/);
   });
 
   const get = (s: ReturnType<typeof setup>, url: string) => s.req.get(url).buffer(true).parse((res, cb) => { res.on('data', () => {}); res.on('end', () => cb(null, null)); });
