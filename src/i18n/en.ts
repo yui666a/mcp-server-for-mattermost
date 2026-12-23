@@ -1,18 +1,27 @@
+// Not joined with a space by the callers: Japanese puts none between sentences. So an English text that follows another sentence or word with no separator starts with a space; a Japanese sentence does not (a Japanese text after a name still may, as threads.withDirect does).
+const retry = " If you believe you have joined the channel, this may be a temporary Mattermost failure. Wait a moment and retry.";
+const askAdmin = " If it persists, you may have been removed from the channel, or the read permission may have been removed in the server's permission settings; ask an administrator to check.";
+const joinCheckFailed = 'Could not check whether you have joined this channel (you have not joined, or Mattermost had a temporary failure).';
+
+// Not used for the fixed limits (cap, max, page): none of them is 1.
+const plural = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
+const dropped = (total: number, n: number, ids = '') => `Of the ${plural(total, 'attached file')}, Mattermost removed ${n}${ids}, so ${n === 1 ? 'it is' : 'they are'} not on the post`;
+
 export const en = {
   common: {
     unexpected: 'An unexpected error occurred while running the tool.',
     reauthorize: 'You need to log in to Mattermost again. Reconnect the connector.',
-    rateLimited: (sec: number) => `Too many calls. Retry after ${sec} seconds.`,
+    rateLimited: (sec: number) => `Too many calls. Retry after ${plural(sec, 'second')}.`,
     upstreamUnavailable: 'Cannot connect to Mattermost for the moment. Wait a while and retry.',
     mmError: (status: number) => `Mattermost returned an error (${status}).`,
     mmErrorWith: (status: number, message: string) => `Mattermost returned an error (${status}): ${message}`,
-    // Not joined by the caller: the Japanese text has no space between sentences, so the English ones that follow another sentence start with one.
-    retry: " If you should be a member, this may be a temporary Mattermost failure. Wait a moment and retry.",
-    retrySoon: ' If you should be a member, wait a moment and retry.',
-    askAdmin: " If it persists, you may have been removed from the channel, or the read permission may have been removed in the server's permission settings; ask an administrator to check.",
-    joinCheckFailed: 'Could not check whether you have joined this channel (you have not joined, or Mattermost had a temporary failure).',
+    retry,
+    // Not retry: the text before it already names a temporary failure as a cause.
+    retrySoon: ' If you believe you have joined the channel, wait a moment and retry.',
+    askAdmin,
+    joinCheckFailed,
     notJoined: 'You have not joined this channel.',
-    postForbidden: "You do not have permission to view this post (for example, in a private channel you have not joined). If you should be a member, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server's permission settings; ask an administrator to check.",
+    postForbidden: `You do not have permission to view this post (for example, in a private channel you have not joined).${retry}${askAdmin}`,
     badCursor: 'The cursor is invalid. Pass next_cursor from the previous output as it is.',
     argsRejected: (keys: string) => `Arguments not accepted: ${keys}. Pass only those defined in the tool's arguments (inputSchema).`,
   },
@@ -21,7 +30,7 @@ export const en = {
     list: (items: string[]) => items.join(', '),
     unknownType: 'unknown',
     fileLine: (id: string, type: string, size: number, dims: string, name: string) =>
-      `file_id: ${id}, type: ${type}, ${size} bytes${dims ? `, ${dims}` : ''}, name: ${name}`,
+      `file_id: ${id}, type: ${type}, ${plural(size, 'byte')}${dims ? `, ${dims}` : ''}, name: ${name}`,
     attachment: (line: string) => `Attachment: ${line}`,
     attachmentCount: (n: number) => `${n} attachment(s) (check with get_post)`,
     attachmentHidden: (n: number) => `${n} attachment(s) (cannot be shown or downloaded because of Mattermost's access control policy (ABAC))`,
@@ -40,7 +49,7 @@ export const en = {
     reactionsHead: 'Reactions: ',
     reactionItem: (emoji: string, total: number, names: string, hidden: number) =>
       `:${emoji}: ${total} (${names}${hidden ? `, ${hidden} more` : ''})`,
-    reactionsRest: (kinds: number, total: number) => `, ${kinds} more emoji (${total} reactions)`,
+    reactionsRest: (kinds: number, total: number) => `, ${kinds} more emoji (${plural(total, 'reaction')})`,
     reactionsExist: 'Has reactions (check with get_post)',
     postHead: (id: string, rootId: string) => `--- post_id: ${id}${rootId ? ` (reply to post_id: ${rootId})` : ''}`,
     edited: (time: string) => `Edited: ${time}`,
@@ -62,16 +71,17 @@ export const en = {
     nameEmpty: (what: string) => `The ${what} is empty.`,
     nameInvalid: (what: string, name: string) => `The ${what} "${name}" contains characters that cannot be used in a Mattermost name.`,
     userSpec: 'Specify a user by user ID or @username.',
-    dmDenied: (who: string) => `You may lack the permission to create a DM with ${who}, or to see that user.`,
+    dmDenied: (who: string) => `Either you do not have permission to create a DM with ${who}, or you do not have permission to see that user.`,
     dmTeamRestricted: 'This server does not allow DMs with users who are not on the same team.',
     dmRemote: (who: string) => `${who} is a user of another server, so a DM cannot be created on this server.`,
-    groupDenied: (who: string) => `You may lack the permission to create a group DM with ${who}, or to see those users.`,
+    groupDenied: (who: string) => `Either you do not have permission to create a group DM with ${who}, or you do not have permission to see those users.`,
     groupRemote: 'A user of another server is included, so a group DM cannot be created on this server.',
     groupBadUser: 'Users who cannot be added to a group DM are included.',
     channelIdMissing: (id: string) => `There is no channel with the channel ID "${id}". If you passed a user ID or a post ID, it does not identify a channel.`,
-    sameNameExists: (refs: string[]) => ` A channel with that same string as its name exists. Only to refer to that channel, specify it in the form ${refs.map((r) => `"${r}"`).join(' or ')}.`,
+    sameNameExists: (refs: string[]) =>
+      `${refs.length > 1 ? ' Channels with that same string as their name exist. Only to refer to one of them' : ' A channel with that same string as its name exists. Only to refer to that channel'}, specify it in the form ${refs.map((r) => `"${r}"`).join(' or ')}.`,
     candidateName: (ref: string, displayName: string) => `\nCandidate "${ref}" display name: ${displayName}`,
-    commaSeparator: 'Separate @a,b with a half-width comma (,). Ideographic commas (、) and full-width commas (，) are not accepted.',
+    commaSeparator: 'In @a,b, separate the user names with half-width commas (,). Ideographic commas (、) and full-width commas (，) are not accepted.',
     userNotFound: (spec: string) => `User "${spec}" not found.`,
     noTeamsForDm: 'You belong to no team, so the DM cannot be looked up.',
     noDm: (label: string) => `There is no DM with ${label} yet.`,
@@ -94,7 +104,7 @@ export const en = {
     noTeam: 'Team: none (DM or group DM)',
     postNotFound: 'The post was not found (it was deleted, or it does not exist).',
     postChannelForbidden: "You do not have permission to view this post's channel.",
-    postChannelGone: "The post's channel was not found (for example, it was deleted while the post was being fetched).",
+    postChannelGone: "The post's channel was not found (for example, it was deleted between fetching the post and fetching its channel).",
     forbiddenExampleTeam: 'for example, a channel of a team you have not joined, or a public channel you have no permission to view',
     forbiddenExample: 'for example, a private channel you have not joined',
     fileNotFound: 'File not found (the post was deleted, or it does not exist)',
@@ -111,7 +121,7 @@ export const en = {
     fileEncodingGuessed: 'The encoding was guessed from the content. If the text is garbled, it may be another encoding such as Shift_JIS, EUC-JP, or Latin-1.',
     fileTailCut: 'The file ended with an incomplete character, so that part was removed.',
     fileFirstChars: (chars: number, bytes: number, atLeast: boolean) =>
-      `Only the first ${chars} characters were returned (the whole file is ${atLeast ? 'at least ' : ''}${bytes} bytes).`,
+      `Only the first ${plural(chars, 'character was', 'characters were')} returned (the whole file is ${atLeast ? 'at least ' : ''}${plural(bytes, 'byte')}).`,
     fileLabel: (line: string) => `File: ${line}`,
     imageTooBig: (px: number) => `The image is not returned because it is too large in width or height (the long side of the preview exceeds ${px}px).`,
     previewPlugin: 'Mattermost refused to fetch the preview (restricted by a plugin).',
@@ -164,7 +174,7 @@ export const en = {
     myChannelsUpdated: 'Channels updated after the previous page (may include ones already shown on earlier pages):',
     myChannelsMore: 'Continued:',
     noMyChannels: 'You belong to no channels.',
-    myChannelsRest: (n: number) => `(${n} more channels were updated and did not fit on this page. Start again from the first page without a cursor.)`,
+    myChannelsRest: (n: number) => `(${plural(n, 'more channel was', 'more channels were')} updated and did not fit on this page. Start again from the first page without a cursor.)`,
     typeLine: (kind: string) => `Type: ${kind}`,
     purposeLabel: 'Purpose',
     headerLabel: 'Header',
@@ -182,7 +192,7 @@ export const en = {
     nicknamePart: (v: string) => `nickname: ${v}`,
     positionPart: (v: string) => `position: ${v}`,
     noMembers: 'No members.',
-    crtChanged: 'The collapsed threads (CRT) setting changed between pages. Start again from the first page without a cursor.',
+    crtChanged: 'Whether collapsed threads (CRT) are on changed between pages. Start again from the first page without a cursor.',
     threadsFailedNote: (status: number, message: string) =>
       `(Could not fetch unread threads (Mattermost error ${status}${message.trim() ? `: ${message}` : ''}). Only unread channels are shown.)`,
     crtLine: (on: boolean, label: string) => `Collapsed threads (CRT): ${on ? 'on' : 'off'} (${label})`,
@@ -194,21 +204,21 @@ export const en = {
     unreadChannelsHead: 'Channels with unread posts (those with mentions first, then newest update first):',
     unreadThreadsHead: 'Threads with unread replies (newest last reply first):',
     noUnread: 'Nothing is unread.',
-    unreadRest: (n: number) => `(${n} more channels and threads were updated and did not fit on this page. Start again from the first page without a cursor.)`,
+    unreadRest: (n: number) => `(${plural(n, 'more channel or thread was', 'more channels and threads were')} updated and did not fit on this page. Start again from the first page without a cursor.)`,
     unreadChannelRow: (path: string, id: string, teamId: string | undefined, count: number, mentions: number, rootOnly: boolean, at: string, display: string) =>
       `- ${path} (channel_id: ${id}${teamId ? `, team_id: ${teamId}` : ''}) unread: ${count}, mentions: ${mentions}, ${rootOnly ? 'last root post' : 'last post'}: ${at}, display name: ${display}`,
     unreadThreadLine: (replies: number, mentions: number, at: string) => `Unread replies: ${replies}, unread mentions: ${mentions}, last reply: ${at}`,
     threadsShort: (team: string, total: number) =>
-      `(Could not fetch all unread threads of ${team} against total_unread_threads: ${total}. If threads were deleted or updated in between, call again to fetch them again. If this note keeps appearing after calling again (even if the total changes), either a thread whose root post a data retention policy removed exists, or many threads share the same last reply time; in that case calling more will not fetch them.)`,
+      `(Could not fetch all unread threads of ${team} against total_unread_threads: ${total}. If, for example, threads were deleted or updated in between, call again to fetch them again. If this note keeps appearing after calling again (even if the total changes), there may be a thread whose root post a data retention policy removed, or many threads may share the same last reply time; in that case calling more will not fetch them.)`,
     threadsCut: (team: string, page: number, pages: number, max: number, total: number) =>
       `(Stopped fetching unread threads of ${team} after ${pages} fetches of ${page} threads each. Threads with the same time as the boundary are fetched again, so the distinct threads fetched may be fewer than ${max} (total_unread_threads: ${total}).)`,
     untilNeedsSince: 'Give until together with since.',
     sinceWithFrom: 'since and from cannot be given together. With since, posts are read oldest first from that time.',
     untilBeforeSince: 'until must be later than since.',
-    cursorGone: '(The post the cursor started from or the posts after it may have been deleted, or many posts share the same millisecond, so the rest may have been missed. ',
+    cursorGone: '(The post the cursor started from or the posts after it may have been deleted, or many posts share the same millisecond, so the rest may have been missed.',
     readAgainSince: (untilSame: boolean) =>
-      `Pass the time of the last post on the previous page as since to read again from that position, oldest first. Posts of that time may appear again, and replies are included${untilSame ? '. Pass until with the same value as before' : ''}. If many posts share the same millisecond, read again with a larger limit to miss fewer.)`,
-    readAgainLatest: 'Call without a cursor to read again from the latest. If many posts share the same millisecond, read again with a larger limit to miss fewer.)',
+      ` Pass the time of the last post on the previous page as since to read again from that position, oldest first. Posts of that time may appear again, and replies are included${untilSame ? '. Pass until with the same value as before' : ''}. If many posts share the same millisecond, read again with a larger limit to miss fewer.)`,
+    readAgainLatest: ' Call without a cursor to read again from the latest. If many posts share the same millisecond, read again with a larger limit to miss fewer.)',
     unreadRootsOnly: 'From the first unread post, oldest first (collapsed threads (CRT) are on, so root posts only. Replies can be read with the unread threads of get_unreads and with read_thread)',
     unreadAll: 'From the first unread post, oldest first (replies included)',
     noPostsHere: 'No posts.',
@@ -230,7 +240,7 @@ export const en = {
     noUnreadMentions: 'No unread mentions.',
     mentionDayCap: (day: string, cap: number) =>
       `(Mentions on ${day} exceed ${cap} in one day, so only the newest ${cap} were checked. Older mentions of that day are not shown.)`,
-    mentionRangeEmpty: '(No posts to match against were found in this range. Use next_cursor to look at earlier days.)',
+    mentionRangeEmpty: '(No matching posts were found in this range. Use next_cursor to look at earlier days.)',
     userSearchHead: (query: string) => `User search: ${query}`,
     noUsers: 'No matching users.',
     nameLine: (v: string) => `Name: ${v}`,
@@ -244,7 +254,6 @@ export const en = {
     timeZoneUnset: 'Time zone: not set',
     presenceLine: (p: string) => `Presence: ${p}`,
     presenceFailed: 'could not be fetched',
-    // Appended to the status with no separator, so the English forms start with a space.
     presenceDndEnd: (t: string) => ` (until: ${t})`,
     presenceManual: ' (set manually)',
   },
@@ -267,8 +276,8 @@ export const en = {
       `Destination: channel_id: ${channelId}${rootId ? `, reply to post_id: ${rootId}` : ''}, display name: ${name}`,
     posted: 'Posted.',
     postedWithFiles: (n: number) => `Posted. Attached ${n} file(s).`,
-    postedDropped: (attached: number, dropped: number, hidden: boolean) =>
-      `Posted. However, Mattermost removed ${dropped} of the ${attached} attached file(s), so they are not on the post${hidden ? ' (you lack permission to download the files, so which ones were removed is unknown)' : ''}.`,
+    postedDropped: (attached: number, n: number, hidden: boolean) =>
+      `Posted. However, Mattermost removed ${n} of the ${attached} attached file(s), so ${n === 1 ? 'it is' : 'they are'} not on the post${hidden ? ' (you lack permission to download the files, so which ones were removed is unknown)' : ''}.`,
     justPosted: 'The same body was posted just before, so this is treated as a retry and nothing was posted.',
     alreadyThere: 'A post with the same body already existed, so this is treated as a retry and nothing was posted.',
     rootNotFound: (id: string) => `The post for root_id ${id} was not found.`,
@@ -292,7 +301,7 @@ export const en = {
     deleteHasReplies: "A thread's root post with replies cannot be deleted, because deleting it also deletes other people's replies. To delete it, do it from the Mattermost screen.",
     deleteArchived: 'Posts in an archived channel cannot be deleted.',
     deleted: 'Deleted.',
-    leftBehind: 'Sending the same body as this draft with send_message deletes the draft after posting (it is not deleted if you attached files on the screen).',
+    leftBehind: 'Sending the same body as this draft with send_message deletes the draft after posting (it is not deleted if files were attached to the draft on the screen).',
     draftSyncDisabled: 'Draft sync is disabled on this server.',
     cleanupReauthorize: 'Mattermost login was needed again after posting, so the draft with the same body could not be checked. Reconnect the connector. If the draft remains, sending it as it is posts the same message twice.',
     cleanupFailed: 'The draft with the same body could not be checked or deleted. If the draft remains, sending it as it is posts the same message twice.',
@@ -315,7 +324,7 @@ export const en = {
     draftArchived: 'A draft cannot be saved in an archived channel.',
     draftForbidden: 'You do not have permission to save a draft in this channel.',
     uploadsFull: (max: number) => `You have ${max} upload URL(s) that are not used yet. Use them, or wait for their 10-minute expiry.`,
-    bytes: (n: number) => `${n} bytes`,
+    bytes: (n: number) => plural(n, 'byte'),
     uploadIssued: (maxFiles: number, limit: string) => `Issued an upload URL. It can be used once, within 10 minutes (up to ${maxFiles} files at a time, and the body sent, including the multipart framing, up to ${limit}).`,
     uploadConfirm: 'Before running it, show the user the file paths and the destination, and get confirmation.',
     uploadCurl: (url: string) => `curl -sS -F 'file=@<file path>' ${url}`,
@@ -330,7 +339,7 @@ export const en = {
     tooManyFiles: (max: number) => `You can send up to ${max} file(s) at a time.`,
     badFileName: (name: string) => `The file name "${name}" cannot be used. Use a name of 1 to 100 characters without / or \\ or control characters (with curl, -F 'file=@<path>;filename=<name>').`,
     uploaded: (channelId: string) => `Uploaded. Pass the following file_id to send_message's file_ids and post to the channel (channel_id: ${channelId}).`,
-    fileLine: (id: string, name: string, size: number) => `file_id: ${id} (${name}, ${size} bytes)`,
+    fileLine: (id: string, name: string, size: number) => `file_id: ${id} (${name}, ${plural(size, 'byte')})`,
     scheduleHint: "To schedule, pass it to schedule_message's file_ids.",
     sameUrl: 'Send again to the same URL.',
     newUrl: 'Issue a new URL with prepare_upload and send again.',
@@ -356,7 +365,7 @@ export const en = {
     notChangeable: 'Scheduled message not found, or it cannot be changed because it is being posted, its result is being checked after an attempt to post, or it has finished.',
     outOfRange: (at: string) => `A message can be scheduled only from 1 minute to 30 days from now. Time given: ${at}`,
     filesHint: (kib: number, max: number) =>
-      ` files cannot be used with a schedule. To send 1 to ${max} files whose contents you can read, totaling at most ${kib}KiB, right now, use files of send_message. To schedule, or for any other file, follow the guidance in the prepare_upload description.`,
+      ` files cannot be used with a schedule. To send right now 1 to ${max} files whose contents you can read and that total at most ${kib}KiB, use the files argument of send_message. To schedule them, or for any other file, follow the guidance in the prepare_upload description.`,
     unchangeable: ' Destination and attachments cannot be changed. Cancel with cancel_scheduled_message and schedule again.',
     scheduled: 'Scheduled.',
     idLine: (id: string) => `scheduled ID: ${id}`,
@@ -377,7 +386,7 @@ export const en = {
     reupload: 'To send again with files, upload them again with prepare_upload.',
     bodyToEnd: (body: string) => `body (from the next line to the end):\n${body}`,
     bodyUndecryptablePending: 'body: (cannot be decrypted. To fix the body, pass the whole new body to update_scheduled_message, or cancel and schedule again)',
-    specifyOne: 'Specify either message or at.',
+    specifyOne: 'Specify message, at, or both.',
     updated: 'Scheduled message updated.',
     checkBody: 'You can check the body by passing id to list_scheduled_messages.',
     cancelled: 'Scheduled message cancelled.',
@@ -390,9 +399,9 @@ export const en = {
     noPermission: 'You do not have permission to post to this channel (for example, you left the channel or your permissions changed).',
     noPermissionFiles: 'You do not have permission to post to this channel or to attach files to it (for example, you left the channel or your permissions changed).',
     rootDeleted: 'Not posted because the root post of the thread being replied to was deleted.',
-    droppedHidden: (total: number, dropped: number) =>
-      `Of the ${total} attached files, Mattermost removed ${dropped}, so they are not on the post (you lack permission to download the files, so which ones were removed is unknown).`,
-    dropped: (total: number, n: number, ids: string) => `Of the ${total} attached files, Mattermost removed ${n} (${ids}), so they are not on the post.`,
+    droppedHidden: (total: number, n: number) =>
+      `${dropped(total, n)} (you lack permission to download the files, so which ones were removed is unknown).`,
+    dropped: (total: number, n: number, ids: string) => `${dropped(total, n, ` (${ids})`)}.`,
   },
   admin: {
     invalidatedUnattempted: 'Invalidated because the server was restored. Schedule the message again.',
@@ -404,7 +413,6 @@ export const en = {
     channelNamed: (c: string) => `Channel "${c}"`,
     threadNamed: (id: string) => `Thread (post_id: ${id})`,
     channelLabel: (id: string, archived: boolean) => `Channel (channel_id: ${id}${archived ? ', archived' : ''})`,
-    // Appended after the result sentence with no separator, so the English form starts with a space.
     displayName: (name: string) => ` (display name: ${name})`,
     itemFailed: (label: string, why: string, tail: string) => `- ${label}: Could not mark it read. ${why}${tail}`,
     itemInterrupted: (label: string, maybe: boolean, tail: string) =>
@@ -414,7 +422,7 @@ export const en = {
     sentenceEnd: '.',
     rereadHint: (tool: string) => `Reread with ${tool} and pass the post_id of the newest post among those you read.`,
     lastPostForbidden: (id: string, again: string) =>
-      `You do not have permission to view the post last_post_id ${id} (for example, in a private channel you have not joined). ${again} If you should be a member of this post's channel, this may be a temporary Mattermost failure. Wait a moment and retry.`,
+      `You do not have permission to view the post last_post_id ${id} (for example, in a private channel you have not joined). ${again} If you believe you have joined this post's channel, this may be a temporary Mattermost failure. Wait a moment and retry.`,
     lastPostNotFound: (id: string, again: string) => `The post last_post_id ${id} was not found (it was deleted, or it does not exist). ${again}`,
     sameChannel: 'The same channel appears in another item. Merge them into one.',
     alreadyRead: (hasLast: boolean): string => (hasLast ? 'Already read up to last_post_id.' : 'Already read.'),
@@ -433,10 +441,9 @@ export const en = {
     threadNotJoined: 'You have not joined the channel of this thread. Threads of channels you have not joined are not counted as unread, so there is nothing to mark read.',
     notFollowing: 'You do not follow this thread, so it has no read state (replies in threads you do not follow are not counted as unread). To follow it, use follow_thread (replies up to the time you follow are marked read).',
     mentionCleared: (hasLast: boolean) => `${hasLast ? 'Already read up to last_post_id' : 'Already read'} (the remaining mention was cleared).`,
-    // Appended after the sentence before it, so the English forms start with a space.
-    mentionNotCleared: (why: string) => ` However, the mention on the reply exactly at the position could not be cleared. ${why}`,
+    mentionNotCleared: (why: string) => ` However, the mention on the reply exactly at the read position could not be cleared. ${why}`,
     mentionInterrupted: (read: string, maybe: boolean) =>
-      `${read} However, it was interrupted ${maybe ? 'in the middle of the write that clears the mention on the reply exactly at the position (it is unknown whether it was cleared)' : 'before clearing the mention on the reply exactly at the position'}.`,
+      `${read} However, it was interrupted ${maybe ? 'in the middle of the write that clears the mention on the reply exactly at the read position (it is unknown whether it was cleared)' : 'before clearing the mention on the reply exactly at the read position'}.`,
     clearRetry: (hasLast: boolean): string =>
       hasLast
         ? ' Running this thread again with the same last_post_id may clear it.'
@@ -449,7 +456,7 @@ export const en = {
     noTeamFollow: 'You belong to no team, so thread follows cannot be changed.',
     withDirect: ' with DMs and group DMs',
     notListed: (who: string, missing: number, total: number) =>
-      `(For ${who}, ${missing} of total: ${total} cannot be listed. They are follows of threads whose root post was removed by the data retention policy (unfollow_thread cannot remove them either), or follows added while fetching.)`,
+      `(For ${who}, ${missing} of total: ${total} cannot be listed. ${missing === 1 ? 'It is a follow of a thread' : 'They are follows of threads'} whose root post was removed by the data retention policy (unfollow_thread cannot remove ${missing === 1 ? 'it' : 'them'} either), or ${missing === 1 ? 'a follow' : 'follows'} added while fetching.)`,
     cutOff: (who: string, n: number, total: number, older: string) =>
       `(For ${who}, only the ${n} followed threads with the newest last replies were fetched (total: ${total}). ${older} may be missing.)`,
     olderThan: (t: string) => `Threads whose last reply is at or before ${t}`,
@@ -462,9 +469,8 @@ export const en = {
     listHead: 'Followed threads (newest last reply first):',
     none: 'You follow no threads.',
     rest: (n: number) =>
-      `(${n} more threads had replies after the previous page and did not fit on this page. Start again from the first page without a cursor.)`,
+      `(${plural(n, 'more thread')} had replies after the previous page and did not fit on this page. Start again from the first page without a cursor.)`,
     rootLabel: (root: string) => `Thread (root post_id: ${root})`,
-    // Appended after the sentence before it, so the English forms start with a space.
     followNotShown: ' Threads of channels you have not joined do not appear in the list or in notifications even if followed.',
     alreadyFollowing: (label: string) => `${label} is already followed.`,
     followed: (label: string) => `${label} is now followed. Replies up to this point are marked as read (Mattermost behavior).`,
@@ -481,9 +487,8 @@ export const en = {
     notMemberSave: 'You cannot save posts in a channel you have not joined.',
     notMemberPin: 'You cannot pin posts in a channel you have not joined.',
     notMemberUnpin: 'You cannot unpin posts in a channel you have not joined.',
-    // notMember is also the whole text for a 404, so the English form puts the separator here.
-    joinCheck: (notMember: string) =>
-      `Could not check whether you have joined this channel (you have not joined, or Mattermost had a temporary failure). ${notMember}`,
+    // Not starting notMember with a space instead: it is also the whole text for a 404.
+    joinCheck: (notMember: string) => `${joinCheckFailed} ${notMember}`,
     pinSystem: 'System messages cannot be pinned.',
     pinArchived: 'The pin state of posts in an archived channel cannot be changed.',
     pinTimeLimit: 'On this server, the pin state of a post cannot be changed after some time has passed since it was posted (depending on the edit time limit setting).',

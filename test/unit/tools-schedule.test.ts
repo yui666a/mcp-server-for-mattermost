@@ -351,7 +351,7 @@ describe('schedule_message with file_ids', () => {
     const s = setup();
     uploaded(s);
     const posted = await s.schedule({ file_ids: [F1], at: '2026-11-03T10:00' });
-    s.setRow(posted, "status = 'posted', post_id = ?, file_ids = '[]', error = ?", POSTED, `Of the 1 attached files, Mattermost removed 1 (${F1}), so they are not on the post.`);
+    s.setRow(posted, "status = 'posted', post_id = ?, file_ids = '[]', error = ?", POSTED, `Of the 1 attached file, Mattermost removed 1 (${F1}), so it is not on the post.`);
     const failed = await s.schedule({ file_ids: [F2], at: '2026-11-04T10:00' });
     s.setRow(failed, "status = 'failed', error = ?", 'nope');
     const plain = await s.schedule({ message: 'plain', at: '2026-11-05T10:00' });
@@ -359,7 +359,7 @@ describe('schedule_message with file_ids', () => {
     const r = await s.call('list_scheduled_messages', {});
     const [p, f, n] = r.text.split('--- ').slice(1);
     expect(p).not.toContain('attachments: ');
-    expect(p).toContain(`note: Of the 1 attached files, Mattermost removed 1 (${F1})`);
+    expect(p).toContain(`note: Of the 1 attached file, Mattermost removed 1 (${F1})`);
     expect(p).not.toContain('failure reason');
     expect(f).toContain(`attachments: ${F2}`);
     expect(f).toContain('failure reason: nope\nTo send again with files, upload them again with prepare_upload.');
@@ -620,7 +620,7 @@ describe('update_scheduled_message', () => {
     const s = setup();
     const r = await s.call('update_scheduled_message', { id: await s.schedule({}) });
     expect(r.isError).toBe(true);
-    expect(r.text).toContain('Specify either message or at.');
+    expect(r.text).toContain('Specify message, at, or both.');
   });
 
   test.each([
@@ -791,7 +791,7 @@ describe('arguments a tool does not take', () => {
     const files = await s.call('schedule_message', { channel: CH, message: 'hello', at: '2026-11-03T10:00', files: [] });
     expect(files.isError).toBe(true);
     expect(files.text).toContain(`${GENERAL}files.`);
-    expect(files.text).toContain('files cannot be used with a schedule. To send 1 to 5 files whose contents you can read, totaling at most 128KiB, right now, use files of send_message. To schedule, or for any other file, follow the guidance in the prepare_upload description.');
+    expect(files.text).toContain('files cannot be used with a schedule. To send right now 1 to 5 files whose contents you can read and that total at most 128KiB, use the files argument of send_message. To schedule them, or for any other file, follow the guidance in the prepare_upload description.');
     const time = await s.call('schedule_message', { channel: CH, message: 'hello', at: '2026-11-03T10:00', time: '10:00' });
     expect(time.isError).toBe(true);
     expect(time.text).toContain(`${GENERAL}time.`);

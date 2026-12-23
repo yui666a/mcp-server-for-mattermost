@@ -586,7 +586,7 @@ describe('a schedule with files', () => {
     routes['POST /posts'] = () => ({ id: 'p'.repeat(26), file_ids: [F2] });
     const id = s.make({ fileIds: [F1, F2] });
     await s.run();
-    expect(s.row(id)).toMatchObject({ status: 'posted', error: `Of the 2 attached files, Mattermost removed 1 (${F1}), so they are not on the post.` });
+    expect(s.row(id)).toMatchObject({ status: 'posted', error: `Of the 2 attached files, Mattermost removed 1 (${F1}), so it is not on the post.` });
     expect(s.store.listScheduled(UID, { limit: 10 }).find((r) => r.id === id)?.fileIds).toEqual([F2]);
     expect(marks()).toEqual([null, 'p'.repeat(26)]);
     expect(s.store.heldScheduledFiles(UID, [F1, F2])).toEqual([{ fileId: F2, scheduledId: id }]);
@@ -610,7 +610,7 @@ describe('a schedule with files', () => {
     routes['POST /posts'] = () => ({ id: 'p'.repeat(26), file_ids: [], metadata: { redacted_file_count: 1 } });
     const id = s.make({ fileIds: [F1, F2] });
     await s.run();
-    expect(s.row(id).error).toBe('Of the 2 attached files, Mattermost removed 1, so they are not on the post (you lack permission to download the files, so which ones were removed is unknown).');
+    expect(s.row(id).error).toBe('Of the 2 attached files, Mattermost removed 1, so it is not on the post (you lack permission to download the files, so which ones were removed is unknown).');
     expect(s.store.listScheduled(UID, { limit: 10 }).find((r) => r.id === id)?.fileIds).toEqual([F1, F2]);
     expect(marks()).toEqual(['p'.repeat(26), 'p'.repeat(26)]);
     expect(s.store.heldScheduledFiles(UID, [F1, F2])).toHaveLength(2);
@@ -622,7 +622,7 @@ describe('a schedule with files', () => {
     routes['POST /posts'] = () => ({ id: 'p'.repeat(26), file_ids: [F2], metadata: { redacted_file_count: 2 } });
     const id = s.make({ fileIds: [F1, F2] });
     await s.run();
-    expect(s.row(id)).toMatchObject({ status: 'posted', error: `Of the 2 attached files, Mattermost removed 1 (${F1}), so they are not on the post.` });
+    expect(s.row(id)).toMatchObject({ status: 'posted', error: `Of the 2 attached files, Mattermost removed 1 (${F1}), so it is not on the post.` });
     expect(marks()).toEqual([null, 'p'.repeat(26)]);
     expect(s.store.listScheduled(UID, { limit: 10 }).find((r) => r.id === id)?.fileIds).toEqual([F2]);
     expect(s.store.heldScheduledFiles(UID, [F1, F2])).toEqual([{ fileId: F2, scheduledId: id }]);

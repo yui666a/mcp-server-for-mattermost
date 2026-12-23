@@ -99,8 +99,9 @@ async function filesOf(req: express.Request, body: Buffer<ArrayBuffer>): Promise
   const files = form.getAll('file').filter((v): v is File => typeof v !== 'string');
   if (!files.length) throw new InputError(msg().upload.noFileField);
   if (files.length > MAX_UPLOAD_FILES) throw new InputError(msg().upload.tooManyFiles(MAX_UPLOAD_FILES));
+  const name = fileName();
   for (const f of files) {
-    const r = fileName().safeParse(f.name);
+    const r = name.safeParse(f.name);
     if (!r.success) throw new InputError(msg().upload.badFileName(f.name));
   }
   return files;

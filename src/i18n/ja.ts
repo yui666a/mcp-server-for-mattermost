@@ -1,5 +1,9 @@
 import type { Messages } from './en.ts';
 
+const retry = '参加しているはずなら、Mattermost の一時的な障害の可能性があります。少し待ってから再試行してください。';
+const askAdmin = '続くなら、チャンネルから外されたか、サーバーの権限の設定で読む権限が外されている可能性があるので、管理者に確かめてください。';
+const joinCheckFailed = 'このチャンネルに参加しているかを確かめられませんでした（参加していないか、Mattermost の一時的な障害）。';
+
 export const ja: Messages = {
   common: {
     unexpected: 'ツールの実行中に予期しないエラーが発生しました。',
@@ -8,12 +12,12 @@ export const ja: Messages = {
     upstreamUnavailable: 'Mattermost に一時的に接続できません。しばらくしてから再試行してください。',
     mmError: (status: number) => `Mattermost がエラーを返しました（${status}）。`,
     mmErrorWith: (status: number, message: string) => `Mattermost がエラーを返しました（${status}）: ${message}`,
-    retry: '参加しているはずなら、Mattermost の一時的な障害の可能性があります。少し待ってから再試行してください。',
+    retry,
     retrySoon: '参加しているはずなら、少し待ってから再試行してください。',
-    askAdmin: '続くなら、チャンネルから外されたか、サーバーの権限の設定で読む権限が外されている可能性があるので、管理者に確かめてください。',
-    joinCheckFailed: 'このチャンネルに参加しているかを確かめられませんでした（参加していないか、Mattermost の一時的な障害）。',
+    askAdmin,
+    joinCheckFailed,
     notJoined: 'このチャンネルに参加していません。',
-    postForbidden: 'この投稿を見る権限がありません（参加していない非公開チャンネルなど）。参加しているはずなら、Mattermost の一時的な障害の可能性があります。少し待ってから再試行してください。続くなら、チャンネルから外されたか、サーバーの権限の設定で読む権限が外されている可能性があるので、管理者に確かめてください。',
+    postForbidden: `この投稿を見る権限がありません（参加していない非公開チャンネルなど）。${retry}${askAdmin}`,
     badCursor: 'cursor が不正です。前回の出力の next_cursor をそのまま渡してください。',
     argsRejected: (keys: string) => `受けない引数です: ${keys}。ツールの引数（inputSchema）にあるものだけを渡してください。`,
   },
@@ -231,7 +235,7 @@ export const ja: Messages = {
     noUnreadMentions: '未読のメンションはありません。',
     mentionDayCap: (day: string, cap: number) =>
       `（${day} のメンションは 1 日で ${cap} 件を超えるため、新しい ${cap} 件だけを照合しました。この日のより古いメンションは出していません）`,
-    mentionRangeEmpty: '（この範囲には照合に当たる投稿がありませんでした。next_cursor で、さらに前の日を探せます）',
+    mentionRangeEmpty: '（この範囲には当てはまる投稿がありませんでした。next_cursor で、さらに前の日を探せます）',
     userSearchHead: (query: string) => `ユーザーの検索: ${query}`,
     noUsers: '一致するユーザーはいません。',
     nameLine: (v: string) => `名前: ${v}`,
@@ -356,7 +360,7 @@ export const ja: Messages = {
     notChangeable: '予約が見つかりません。または、投稿中か、投稿を試みた後で結果を確かめている途中か、終了済みのため変えられません。',
     outOfRange: (at: string) => `予約できるのは、今から 1 分後から 30 日後までです。指定された時刻: ${at}`,
     filesHint: (kib: number, max: number) =>
-      `files は予約では使えません。中身を読めて合計 ${kib}KiB に収まる 1〜${max} 件のファイルを今すぐ送るなら、send_message の files を使えます。予約するときと、それ以外のファイルは、prepare_upload の説明の案内に従ってください。`,
+      `files は予約では使えません。中身を読めて合計 ${kib}KiB に収まる 1〜${max} 件のファイルを今すぐ送るなら、send_message の files を使えます。予約で送るときと、それ以外のファイルは、prepare_upload の説明の案内に従ってください。`,
     unchangeable: '投稿先と添付は変えられません。cancel_scheduled_message で取り消して予約し直してください。',
     scheduled: '予約しました。',
     idLine: (id: string) => `予約 ID: ${id}`,
@@ -377,7 +381,7 @@ export const ja: Messages = {
     reupload: 'ファイルを付けて送り直すときは、prepare_upload からアップロードし直してください。',
     bodyToEnd: (body: string) => `本文（この行の次から末尾まで）:\n${body}`,
     bodyUndecryptablePending: '本文: （復号できません。本文を直すには、update_scheduled_message に新しい本文全体を渡すか、取り消して予約し直してください）',
-    specifyOne: 'message か at のどちらかを指定してください。',
+    specifyOne: 'message と at の少なくとも一方を指定してください。',
     updated: '予約を変更しました。',
     checkBody: '本文は list_scheduled_messages に id を渡すと確かめられます。',
     cancelled: '予約を取り消しました。',
@@ -478,7 +482,7 @@ export const ja: Messages = {
     notMemberSave: '参加していないチャンネルの投稿は保存できません。',
     notMemberPin: '参加していないチャンネルの投稿はピン留めできません。',
     notMemberUnpin: '参加していないチャンネルの投稿のピン留めは外せません。',
-    joinCheck: (notMember: string) => `このチャンネルに参加しているかを確かめられませんでした（参加していないか、Mattermost の一時的な障害）。${notMember}`,
+    joinCheck: (notMember: string) => `${joinCheckFailed}${notMember}`,
     pinSystem: 'システムメッセージはピン留めできません。',
     pinArchived: 'アーカイブ済みのチャンネルの投稿のピン留めは変えられません。',
     pinTimeLimit: 'このサーバーでは、投稿から時間が経った投稿のピン留めは変えられません（編集の期限の設定による）。',
@@ -566,7 +570,7 @@ export const ja: Messages = {
     sendMessage:
       'チャンネルに投稿します。channel は、チャンネル ID、team/channel、チャンネル名、@username（DM）、@a,b（グループ DM）のいずれかで、DM とグループ DM は無ければ作られます。ファイルは files（中身をそのまま渡す）か file_ids（prepare_upload で用意）で添付します。10 分以内に同じ投稿先へ同じメッセージと添付を送ると、やり直しとみなして投稿しません。',
     emoji: '絵文字名（例: white_check_mark、+1）。カスタム絵文字名は search_emoji で調べてください。',
-    addReaction: '投稿に自分のリアクションを付けます。投稿する代わりに、「了解」のような軽い返事として使います（white_check_mark など）。',
+    addReaction: '投稿に自分のリアクションを付けます。投稿する代わりに、「了解」（white_check_mark）のような軽い返事として使います。',
     removeReaction: '投稿から自分のリアクションを外します。',
     editMessage: '自分の投稿の本文を編集します。編集で足したメンションは通知されません。',
     editBody: (cut: string) =>
@@ -580,9 +584,9 @@ export const ja: Messages = {
     prepareUpload:
       '利用者の PC のファイルを添付するための、1 回だけ使えるアップロード URL と curl コマンドを返します。PC でコマンドを実行できるクライアント（Claude Code、Codex CLI など）向けです。パスの分からないファイル（Claude Code に貼り付けた画像など）は、利用者にパスを尋ねてください。curl を実行する前に、ファイルのパスと投稿先を利用者に示して、確認を取ってください。コマンドを実行できないクライアント（claude.ai など）と、パスのないファイルは、save_draft でテキストを下書きに保存し、ファイルは Mattermost の画面で添付するよう利用者に伝えてください。',
     scheduleAt: (form: string) => `予約する時刻（${form}）。今から 1 分後から 30 日後まで`,
-    scheduleId: '予約の ID',
+    scheduleId: '予約 ID',
     scheduleRootId: '返信を予約するときの、スレッドのルート投稿の post_id',
-    scheduleMessage: '指定した時刻に投稿するよう予約します。ファイルを付けるには、prepare_upload でアップロードした file_ids を使います。',
+    scheduleMessage: '指定した時刻に投稿するよう予約します。ファイルは、prepare_upload でアップロードした file_ids でだけ付けられます。',
     listScheduledId: 'この予約だけを、本文の全文つきで返します。',
     listScheduled: '自分の予約を予定時刻順に、状態と失敗の理由つきで一覧します。',
     updateMessage: '新しい本文。本文全体を置き換えます',

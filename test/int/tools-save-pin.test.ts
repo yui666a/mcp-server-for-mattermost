@@ -149,7 +149,7 @@ describe('save_post and unsave_post agree with list_saved_posts', () => {
     const id = await bobPost(outside.id);
     const r = await call('save_post', { post_id: id });
     expect(r.isError).toBe(true);
-    expect(r.content[0].text).toBe('Could not check whether you have joined this channel (you have not joined, or Mattermost had a temporary failure). You cannot save posts in a channel you have not joined. If you should be a member, wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
+    expect(r.content[0].text).toBe('Could not check whether you have joined this channel (you have not joined, or Mattermost had a temporary failure). You cannot save posts in a channel you have not joined. If you believe you have joined the channel, wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
     expect(await saved()).not.toContain(id);
     expect(await savedInMattermost()).not.toContain(id);
   });
@@ -157,7 +157,7 @@ describe('save_post and unsave_post agree with list_saved_posts', () => {
   test('a post of a private channel alice cannot see, and a post that does not exist, are refused', async () => {
     const hidden = await call('save_post', { post_id: await bobPost(secret.id) });
     expect(hidden.isError).toBe(true);
-    expect(hidden.content[0].text).toBe('You do not have permission to view this post (for example, in a private channel you have not joined). If you should be a member, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
+    expect(hidden.content[0].text).toBe('You do not have permission to view this post (for example, in a private channel you have not joined). If you believe you have joined the channel, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
     const missing = await call('save_post', { post_id: 'a'.repeat(26) });
     expect(missing.isError).toBe(true);
     expect(missing.content[0].text).toBe('The post was not found (it was deleted, or it does not exist).');
@@ -181,7 +181,7 @@ describe('pin_post and unpin_post agree with get_channel', () => {
     const id = await bobPost(outside.id);
     const r = await call('pin_post', { post_id: id });
     expect(r.isError).toBe(true);
-    expect(r.content[0].text).toBe('Could not check whether you have joined this channel (you have not joined, or Mattermost had a temporary failure). You cannot pin posts in a channel you have not joined. If you should be a member, wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
+    expect(r.content[0].text).toBe('Could not check whether you have joined this channel (you have not joined, or Mattermost had a temporary failure). You cannot pin posts in a channel you have not joined. If you believe you have joined the channel, wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
     const post = await mmApi<{ is_pinned: boolean }>(bobMm, 'GET', `/posts/${id}`);
     expect(post.is_pinned).toBe(false);
   });
@@ -191,7 +191,7 @@ describe('pin_post and unpin_post agree with get_channel', () => {
     await mmApi(bobMm, 'POST', `/posts/${id}/pin`);
     const r = await call('unpin_post', { post_id: id });
     expect(r.isError).toBe(true);
-    expect(r.content[0].text).toBe('Could not check whether you have joined this channel (you have not joined, or Mattermost had a temporary failure). You cannot unpin posts in a channel you have not joined. If you should be a member, wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
+    expect(r.content[0].text).toBe('Could not check whether you have joined this channel (you have not joined, or Mattermost had a temporary failure). You cannot unpin posts in a channel you have not joined. If you believe you have joined the channel, wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
     const post = await mmApi<{ is_pinned: boolean }>(bobMm, 'GET', `/posts/${id}`);
     expect(post.is_pinned).toBe(true);
   });

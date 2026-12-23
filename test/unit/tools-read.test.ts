@@ -482,12 +482,12 @@ describe('search_posts in: filters', () => {
 
     test('in:@bob、 is refused for its separator', async () => {
       routes = withGroup();
-      expect(await setup()('search_posts', { terms: 'x in:@bob、' }, true)).toContain('Separate @a,b with a half-width comma (,).');
+      expect(await setup()('search_posts', { terms: 'x in:@bob、' }, true)).toContain('In @a,b, separate the user names with half-width commas (,).');
     });
 
     test('in:@bob、carol is refused for its separator', async () => {
       routes = withGroup();
-      expect(await setup()('search_posts', { terms: 'x in:@bob、carol' }, true)).toContain('Separate @a,b with a half-width comma (,).');
+      expect(await setup()('search_posts', { terms: 'x in:@bob、carol' }, true)).toContain('In @a,b, separate the user names with half-width commas (,).');
     });
 
     test('the space check runs before any lookup', async () => {
@@ -753,15 +753,19 @@ describe('get_post', () => {
     expect(out).toContain('\n(Message attachments were cut here. See the rest in the Mattermost UI.)\n');
   });
 
-  test('looks up exactly 1,000 users (the author and 999 reacting users) in one call to /users/ids', async () => {
-    // Run in ja: a reactions line in English is longer, and fewer than 1,000 users fit on it.
-    setLocale('ja');
-    const reactions = Array.from({ length: 999 }, (_, i) => ({ user_id: `r${String(i).padStart(4, '0')}`, emoji_name: `e${String(Math.floor(i / 10)).padStart(2, '0')}`.slice(-2), create_at: i }));
+  test('looks up exactly 1,000 users (2 authors and the 499 users reacting to each of their posts) in one call to /users/ids', async () => {
+    // Not one post with 999 reacting users: their names do not all fit on one reactions line.
+    const reactions = (from: number) => Array.from({ length: 499 }, (_, i) => ({ user_id: `r${from + i}`, emoji_name: `e${Math.floor(i / 10)}`, create_at: i }));
+    const root = post({ id: ROOT, user_id: 'a1', reply_count: 1, metadata: { reactions: reactions(0) } });
+    const reply = post({ id: REPLY, user_id: 'a2', root_id: ROOT, create_at: 1, metadata: { reactions: reactions(499) } });
     const asked: string[][] = [];
-    routes = { ...base, [`GET /posts/${ROOT}`]: () => post({ id: ROOT, metadata: { reactions } }),
-      'POST /users/ids': () => { const ids = bodies['/users/ids'] as string[]; asked.push(ids); return ids.map((x) => ({ id: x, username: `n${x}` })); } };
-    await setup()('get_post', { post: ROOT });
+    routes = { ...base, [`GET /posts/${ROOT}`]: () => root, [`GET /posts/${ROOT}/thread`]: () => ({ order: [ROOT, REPLY], posts: { [ROOT]: root, [REPLY]: reply } }),
+      'POST /users/ids': () => { const ids = bodies['/users/ids'] as string[]; asked.push(ids); return ids.map((x) => ({ id: x, username: x.startsWith('a') ? x : Number(x.slice(1)).toString(36) })); } };
+    const out = await setup()('read_thread', { post_id: ROOT });
     expect(asked.map((x) => x.length)).toEqual([1000]);
+    expect(new Set(asked[0]).size).toBe(1000);
+    expect(out).not.toContain('user_id: ');
+    expect(out).not.toContain('more emoji');
   });
 
   test('accepts a bare post_id', async () => {
@@ -792,7 +796,7 @@ describe('get_post', () => {
 
   test('turns 403 from GET /posts/{id} into a permission message', async () => {
     routes = { ...base, [`GET /posts/${ROOT}`]: mmError(403) };
-    expect(await setup()('get_post', { post: ROOT }, true)).toBe('You do not have permission to view this post (for example, in a private channel you have not joined). If you should be a member, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
+    expect(await setup()('get_post', { post: ROOT }, true)).toBe('You do not have permission to view this post (for example, in a private channel you have not joined). If you believe you have joined the channel, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
   });
 
   test('turns 404 from GET /posts/{id} into a not-found message', async () => {
@@ -803,9 +807,9 @@ describe('get_post', () => {
   test('words 403 and 404 from fetching the post\'s channel, and leaves a 403 from a later API call as the generic Mattermost error', async () => {
     routes = { ...base, [`GET /posts/${ROOT}`]: () => post({ id: ROOT }), [`GET /channels/${C}`]: mmError(403) };
     const call = setup();
-    expect(await call('get_post', { post: ROOT }, true)).toBe('You do not have permission to view this post\'s channel. If you should be a member, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
+    expect(await call('get_post', { post: ROOT }, true)).toBe('You do not have permission to view this post\'s channel. If you believe you have joined the channel, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
     routes[`GET /channels/${C}`] = mmError(404);
-    expect(await call('get_post', { post: ROOT }, true)).toBe('The post\'s channel was not found (for example, it was deleted while the post was being fetched).');
+    expect(await call('get_post', { post: ROOT }, true)).toBe('The post\'s channel was not found (for example, it was deleted between fetching the post and fetching its channel).');
     routes = { ...base, [`GET /posts/${ROOT}`]: () => post({ id: ROOT }), [`GET /teams/${T}`]: mmError(403) };
     expect(await call('get_post', { post: ROOT }, true)).toContain('Mattermost returned an error (403)');
   });
@@ -813,15 +817,15 @@ describe('get_post', () => {
   test('read_thread words 403 and 404 from fetching the post and its channel as get_post does', async () => {
     routes = { ...base, [`GET /posts/${ROOT}`]: mmError(403) };
     const call = setup();
-    expect(await call('read_thread', { post_id: ROOT }, true)).toBe('You do not have permission to view this post (for example, in a private channel you have not joined). If you should be a member, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
+    expect(await call('read_thread', { post_id: ROOT }, true)).toBe('You do not have permission to view this post (for example, in a private channel you have not joined). If you believe you have joined the channel, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
     routes = { ...base, [`GET /posts/${ROOT}`]: mmError(404) };
     expect(await call('read_thread', { post_id: ROOT }, true)).toBe('The post was not found (it was deleted, or it does not exist).');
     routes = { ...base, [`GET /posts/${ROOT}`]: () => post({ id: ROOT }), [`GET /channels/${C}`]: mmError(403) };
-    expect(await call('read_thread', { post_id: ROOT }, true)).toBe('You do not have permission to view this post\'s channel. If you should be a member, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
+    expect(await call('read_thread', { post_id: ROOT }, true)).toBe('You do not have permission to view this post\'s channel. If you believe you have joined the channel, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
     routes[`GET /channels/${C}`] = mmError(404);
-    expect(await call('read_thread', { post_id: ROOT }, true)).toBe('The post\'s channel was not found (for example, it was deleted while the post was being fetched).');
+    expect(await call('read_thread', { post_id: ROOT }, true)).toBe('The post\'s channel was not found (for example, it was deleted between fetching the post and fetching its channel).');
     routes = { ...base, [`GET /posts/${ROOT}`]: () => post({ id: ROOT }), [`GET /posts/${ROOT}/thread`]: mmError(403) };
-    expect(await call('read_thread', { post_id: ROOT }, true)).toBe('You do not have permission to view this thread. If you should be a member, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
+    expect(await call('read_thread', { post_id: ROOT }, true)).toBe('You do not have permission to view this thread. If you believe you have joined the channel, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
     routes[`GET /posts/${ROOT}/thread`] = mmError(404);
     expect(await call('read_thread', { post_id: ROOT }, true)).toBe('This thread was not found (for example, it was deleted while it was being fetched).');
   });
@@ -960,7 +964,7 @@ describe('list_my_channels', () => {
     routes['GET /users/me/channels'] = () => channels().map((c) => (c.id === TIE || c.id === GM ? { ...c, last_post_at: now } : c));
     const second = await call('list_my_channels', { cursor: cursorIn(first) });
     expect(order(second)).toHaveLength(1);
-    expect(second).toContain('1 more channels were updated');
+    expect(second).toContain('1 more channel was updated');
     expect(second).toContain('Start again from the first page without a cursor.');
     expect(second).not.toContain('next_cursor');
     expect(second).not.toContain('(No more results)');
@@ -1116,7 +1120,7 @@ describe('get_channel', () => {
 
   test('turns 403 from fetching the channel into a permission message', async () => {
     routes = { ...base(), [`GET /channels/${C}`]: mmError(403) };
-    expect(await setup()('get_channel', { channel: C }, true)).toBe('You do not have permission to view this channel (for example, a private channel you have not joined). If you should be a member, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
+    expect(await setup()('get_channel', { channel: C }, true)).toBe('You do not have permission to view this channel (for example, a private channel you have not joined). If you believe you have joined the channel, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
   });
 
   test('words a 403 by team/channel as a channel of a team not joined or a public channel not visible, not a private channel', async () => {
@@ -1146,14 +1150,14 @@ describe('get_channel', () => {
     const first = await call('get_channel', { channel: C, pinned_limit: 1 });
     const cursor = /next_cursor: (\S+)/.exec(first)![1];
     routes[`GET /channels/${C}/pinned`] = mmError(403);
-    expect(await call('get_channel', { channel: C, cursor }, true)).toBe('Cannot get this channel\'s pinned posts (you have not joined, a temporary failure, or a permission setting). If you should be a member, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
+    expect(await call('get_channel', { channel: C, cursor }, true)).toBe('Cannot get this channel\'s pinned posts (you have not joined, a temporary failure, or a permission setting). If you believe you have joined the channel, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
     routes[`GET /channels/${C}/pinned`] = mmError(404);
     expect(await call('get_channel', { channel: C, cursor }, true)).toContain('Mattermost returned an error (404)');
   });
 
   test('a 404 from looking the team up by name, as a passing failure gives, also points to retrying', async () => {
     routes = { ...base(), 'GET /teams/name/team-a/channels/name/nope': mmError(404, 'app.team.get_by_name.app_error') };
-    expect(await setup()('get_channel', { channel: 'team-a/nope' }, true)).toBe('Channel not found (Mattermost gives this result when a private channel you have not joined or an archived channel is given by name. For an archived channel, ask the user for the channel ID and give the ID). If the name may be wrong, check it with search_channels. If you should be a member, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
+    expect(await setup()('get_channel', { channel: 'team-a/nope' }, true)).toBe('Channel not found (Mattermost gives this result when a private channel you have not joined or an archived channel is given by name. For an archived channel, ask the user for the channel ID and give the ID). If the name may be wrong, check it with search_channels. If you believe you have joined the channel, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
   });
 
   test('turns 404 from fetching the channel into a not-found message, pointing to retrying only when looked up by team/name', async () => {
@@ -1162,9 +1166,9 @@ describe('get_channel', () => {
     expect(await call('get_channel', { channel: C }, true)).toBe('Channel not found. If the ID is wrong, check it with search_channels.');
     // A 404 without Mattermost's id, as a proxy may give, is read as one by name, which points to retrying.
     routes[`GET /channels/${C}`] = () => new Response('not found', { status: 404 });
-    expect(await call('get_channel', { channel: C }, true)).toContain('If the name may be wrong, check it with search_channels. If you should be a member');
+    expect(await call('get_channel', { channel: C }, true)).toContain('If the name may be wrong, check it with search_channels. If you believe you have joined the channel');
     routes['GET /teams/name/team-a/channels/name/nope'] = mmError(404, 'app.channel.get_by_name.missing.app_error');
-    expect(await call('get_channel', { channel: 'team-a/nope' }, true)).toBe('Channel not found (Mattermost gives this result when a private channel you have not joined or an archived channel is given by name. For an archived channel, ask the user for the channel ID and give the ID). If the name may be wrong, check it with search_channels. If you should be a member, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
+    expect(await call('get_channel', { channel: 'team-a/nope' }, true)).toBe('Channel not found (Mattermost gives this result when a private channel you have not joined or an archived channel is given by name. For an archived channel, ask the user for the channel ID and give the ID). If the name may be wrong, check it with search_channels. If you believe you have joined the channel, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
   });
 
   test('does not turn errors about the user or the team into the channel messages', async () => {
@@ -1470,7 +1474,7 @@ describe('get_unreads', () => {
 
     test('a later page with nothing, as when the thread paged from is deleted, says the threads were not all taken, against the largest total', async () => {
       const out = await run([span(0, 50), 60], [[], 59]);
-      expect(out).toContain('Could not fetch all unread threads of team-a against total_unread_threads: 60.');
+      expect(out).toContain('Could not fetch all unread threads of team-a against total_unread_threads: 60. If, for example, threads were deleted or updated in between, call again to fetch them again.');
       // The last total alone would match the 50 taken here: the deleted thread no longer counts.
       expect(await run([span(0, 50), 51], [[], 50])).toContain(SHORT);
     });
@@ -1486,7 +1490,7 @@ describe('get_unreads', () => {
     });
 
     test('a short first page below total, as when total also counts threads whose root post a retention policy removed, says to stop calling again when a note of threads not all taken keeps coming back, even with another total', async () => {
-      expect(await run([span(0, 10), 11])).toContain('If this note keeps appearing after calling again (even if the total changes), either a thread whose root post a data retention policy removed exists, or many threads share the same last reply time; in that case calling more will not fetch them.)');
+      expect(await run([span(0, 10), 11])).toContain('If this note keeps appearing after calling again (even if the total changes), there may be a thread whose root post a data retention policy removed, or many threads may share the same last reply time; in that case calling more will not fetch them.)');
     });
 
     test('says nothing when every thread was taken, also when the 4th page is full', async () => {
@@ -1652,7 +1656,7 @@ describe('get_unreads', () => {
     const first = await call('get_unreads', { limit: 1 });
     routes['GET /config/client'] = () => ({ CollapsedThreads: 'disabled' });
     const out = await call('get_unreads', { cursor: cursorIn(first) }, true);
-    expect(out).toContain('The collapsed threads (CRT) setting changed between pages');
+    expect(out).toContain('Whether collapsed threads (CRT) are on changed between pages');
     expect(out).toContain('Start again from the first page without a cursor.');
   });
 
@@ -1838,7 +1842,7 @@ describe('get_mentions', () => {
     const first = await call('get_mentions', {});
     expect(searches).toEqual(['"@alice" "aiso"', '"@alice" "aiso" before:2026-10-22', '"@alice" "aiso" before:2026-10-21']);
     expect(ids(first)).toEqual([]);
-    expect(first).toContain('No posts to match against were found in this range');
+    expect(first).toContain('No matching posts were found in this range');
     const second = await call('get_mentions', { cursor: cursorIn(first) });
     expect(searches.at(-1)).toBe('"@alice" "aiso" before:2026-10-20');
     expect(ids(second)).toEqual(mentions());
@@ -1958,6 +1962,21 @@ describe('get_mentions', () => {
       expect(cursorIn(out)).toBeUndefined();
     });
 
+    test('when the 100 hits stop within the day of the oldest read position, goes on to the rest of that day, so every unread mention comes out once', async () => {
+      add(21, 60);
+      add(22, 60);
+      routes = unreadBase('disabled', [member(C, at(21, 0) - 1, 120)]);
+      const call = setup();
+      const seen: string[] = [];
+      let out = await call('get_mentions', { unread_only: true, limit: 50 });
+      seen.push(...ids(out));
+      for (let page = 0; cursorIn(out) && page < 10; page++) {
+        out = await call('get_mentions', { cursor: cursorIn(out) });
+        seen.push(...ids(out));
+      }
+      expect(seen).toEqual(mentions());
+    });
+
     test('the cursor keeps unread_only, and a cursor without it ignores the argument', async () => {
       for (let i = 0; i < 5; i++) put({ create_at: at(22, i) });
       put({ create_at: at(21, 0) });
@@ -1991,6 +2010,151 @@ describe('get_mentions', () => {
       routes[`GET /users/u1/teams/${T}/threads`] = () => Response.json({ id: 'x', message: 'm', status_code: 403 }, { status: 403 });
       await setup()('get_mentions', { unread_only: true }, true);
       expect(searches).toEqual([]);
+    });
+  });
+
+  describe('in a TIME_ZONE with daylight saving time', () => {
+    const SUMMER = Date.parse('2026-07-15T16:00:00Z');
+    const WINTER = Date.parse('2027-01-15T17:00:00Z');
+    const EST = -18000;
+    const EDT = -14400;
+    let offsets: number[];
+    const now = (ms: number) => vi.spyOn(Date, 'now').mockReturnValue(ms);
+    const run = (count: number, newest: string, message = 'alice no mention'): P[] =>
+      Array.from({ length: count }, (_, i) => ({ id: `p${String(n++).padStart(25, '0')}`, user_id: 'u2', channel_id: C, root_id: '', message, create_at: Date.parse(newest) - i * 1000 }));
+    const list = (ps: P[]) => ({ order: ps.map((p) => p.id), posts: Object.fromEntries(ps.map((p) => [p.id, p])) });
+    const answers = (...rounds: P[][]): Record<string, Route> => ({
+      ...base(),
+      'POST /posts/search': () => {
+        const b = bodies['/posts/search'] as { terms: string; time_zone_offset: number };
+        searches.push(b.terms);
+        offsets.push(b.time_zone_offset);
+        return list(rounds[searches.length - 1] ?? []);
+      },
+    });
+    const cursor = (o: object) => Buffer.from(JSON.stringify({ per_page: 20, ...o })).toString('base64url');
+    const decoded = (out: string) => JSON.parse(Buffer.from(cursorIn(out)!, 'base64url').toString());
+
+    beforeEach(() => {
+      offsets = [];
+      setTimeZone('America/New_York');
+      now(SUMMER);
+    });
+    afterEach(() => setTimeZone('Asia/Tokyo'));
+
+    test('every mention comes out once when paging in summer through winter days, also one in the last hour of the day held back', async () => {
+      corpus = [...run(99, '2026-01-20T17:00:00Z', '@alice hi'), ...run(30, '2026-01-16T04:59:59Z', '@alice hi')];
+      routes = {
+        ...base(),
+        // Like Mattermost: the start of a day is its midnight at the one fixed offset of the request.
+        'POST /posts/search': () => {
+          const { terms, time_zone_offset } = bodies['/posts/search'] as { terms: string; time_zone_offset: number };
+          const before = /before:(\S+)/.exec(terms)?.[1];
+          return list(corpus.filter((p) => !before || p.create_at < Date.parse(before) - time_zone_offset * 1000).slice(0, 100));
+        },
+      };
+      expect(await pageAll(setup(), 50)).toEqual(mentions());
+    });
+
+    test('each search sends the offset at the start of its before: day, and the current one without before:', async () => {
+      now(WINTER);
+      routes = answers(
+        [...run(99, '2026-11-03T17:00:00Z'), ...run(1, '2026-11-01T17:00:00Z')],
+        [...run(99, '2026-11-01T17:00:00Z'), ...run(1, '2026-10-30T16:00:00Z')],
+      );
+      await setup()('get_mentions', {});
+      expect(searches.map((t) => /before:(\S+)/.exec(t)?.[1])).toEqual([undefined, '2026-11-02', '2026-10-31']);
+      expect(offsets).toEqual([EST, EST, EDT]);
+    });
+
+    test('a cursor on a winter day sends the winter offset in summer', async () => {
+      routes = answers();
+      await setup()('get_mentions', { cursor: cursor({ before: '2026-01-16' }) });
+      expect(offsets).toEqual([EST]);
+    });
+
+    test('after a single day with 100 hits, the next search sends the offset of that day', async () => {
+      routes = answers(run(100, '2026-01-15T17:00:00Z'));
+      await setup()('get_mentions', {});
+      expect(searches.at(-1)).toContain(' before:2026-01-15');
+      expect(offsets).toEqual([EDT, EST]);
+    });
+
+    test('an offset with seconds is sent as a whole number of seconds', async () => {
+      setTimeZone('Europe/Vienna');
+      routes = answers();
+      await setup()('get_mentions', { cursor: cursor({ before: '1890-01-15' }) });
+      expect(offsets).toEqual([3921]);
+    });
+
+    test.each(['2026-13-45', '2026-02-30'])('rejects a cursor whose before is %s, which is not a date', async (before) => {
+      routes = answers();
+      expect(await setup()('get_mentions', { cursor: cursor({ before }) }, true)).toContain('The cursor is invalid');
+    });
+
+    describe('with unread_only', () => {
+      const unreadFrom = (floor: string, ...rounds: P[][]): Record<string, Route> => ({
+        ...answers(...rounds),
+        'GET /config/client': () => ({ CollapsedThreads: 'disabled' }),
+        'GET /users/me/channel_members': () => [{ channel_id: C, last_viewed_at: Date.parse(floor), msg_count: 0, msg_count_root: 0, mention_count: 1, mention_count_root: 1 }],
+        'GET /users/me/channels': () => [{ id: C, name: 'town', display_name: 'Town', team_id: T, type: 'O', create_at: 1 }],
+      });
+      const winterCursor = () => cursor({ before: '2026-01-16', unread: true });
+
+      test.each([
+        ['goes back one more day when the offset sent puts the start of the day after the oldest read position', '2025-07-15T04:30:00Z', '2025-07-13'],
+        ['does not when that start is the oldest read position', '2025-07-15T05:00:00Z', '2025-07-14'],
+        ['does not when that start is before the oldest read position', '2025-07-15T16:00:00Z', '2025-07-14'],
+      ])('%s', async (_, floor, after) => {
+        routes = unreadFrom(floor);
+        await setup()('get_mentions', { cursor: winterCursor() });
+        expect(searches).toEqual([`"@alice" "aiso" after:${after} before:2026-01-16`]);
+      });
+
+      test('goes back one more day also without a cursor, by the current offset', async () => {
+        now(WINTER);
+        routes = unreadFrom('2026-07-15T04:30:00Z');
+        await setup()('get_mentions', { unread_only: true });
+        expect(searches).toEqual(['"@alice" "aiso" after:2026-07-13']);
+        expect(offsets).toEqual([EST]);
+      });
+
+      describe.each([
+        ['a search that went back one more day', '2026-01-16', '2025-07-15T04:30:00Z', '2025-07-15T16:00:00Z', '2025-07-15T03:30:00Z'],
+        ['a search whose offset puts the start of the day an hour early', '2026-07-01', '2026-01-15T05:30:00Z', '2026-01-15T17:00:00Z', '2026-01-15T04:59:00Z'],
+      ])('when the 100 hits of %s reach the day before the oldest read position', (_, before, floor, unreadAt, readAt) => {
+        const hundred = (unread: number) => [...run(unread, unreadAt, '@alice hi'), ...run(100 - unread, readAt, '@alice hi')];
+
+        test('shows the unread ones and ends, with no cursor and no note', async () => {
+          const found = hundred(3);
+          routes = unreadFrom(floor, found);
+          const out = await setup()('get_mentions', { cursor: cursor({ before, unread: true }) });
+          expect(ids(out)).toEqual(found.slice(0, 3).map((p) => p.id));
+          expect(cursorIn(out)).toBeUndefined();
+          expect(out).not.toMatch(/^note: /m);
+          expect(searches).toHaveLength(1);
+        });
+
+        test('with none unread, says so and ends, with no cursor and no note', async () => {
+          routes = unreadFrom(floor, hundred(0));
+          const out = await setup()('get_mentions', { cursor: cursor({ before, unread: true }) });
+          expect(out).toContain('No unread mentions.');
+          expect(cursorIn(out)).toBeUndefined();
+          expect(out).not.toMatch(/^note: /m);
+          expect(searches).toHaveLength(1);
+        });
+
+        test('with more unread than the page size, the cursor stays on the same search and gives the rest', async () => {
+          const found = hundred(30);
+          routes = unreadFrom(floor, found, found);
+          const call = setup();
+          const first = await call('get_mentions', { cursor: cursor({ before, unread: true }) });
+          expect(decoded(first)).toEqual({ before, last: { create_at: found[19].create_at, id: found[19].id }, unread: true, per_page: 20 });
+          const second = await call('get_mentions', { cursor: cursorIn(first) });
+          expect([...ids(first), ...ids(second)]).toEqual(found.slice(0, 30).map((p) => p.id));
+          expect(cursorIn(second)).toBeUndefined();
+        });
+      });
     });
   });
 });
@@ -2461,7 +2625,7 @@ describe('get_file', () => {
 
   test('says the caller may not see the file on a 403', async () => {
     routes = { [INFO]: mmError(403, 'api.context.permissions.app_error') };
-    expect(await setup()('get_file', { file_id: F }, true)).toBe('You do not have permission to view this file (for example, a file in a private channel you have not joined). If you should be a member, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
+    expect(await setup()('get_file', { file_id: F }, true)).toBe('You do not have permission to view this file (for example, a file in a private channel you have not joined). If you believe you have joined the channel, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
   });
 
   test('says the file is not found on a 404', async () => {
@@ -2595,7 +2759,7 @@ describe('read_channel', () => {
 
   test('words 403 from fetching the channel as get_channel does', async () => {
     routes = refused(403);
-    expect(await setup()('read_channel', { channel: CH }, true)).toBe('You do not have permission to view this channel (for example, a private channel you have not joined). If you should be a member, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
+    expect(await setup()('read_channel', { channel: CH }, true)).toBe('You do not have permission to view this channel (for example, a private channel you have not joined). If you believe you have joined the channel, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
   });
 
   test('words 404 from fetching the channel, with no channel of that name either, as get_channel does', async () => {
@@ -2613,7 +2777,7 @@ describe('read_channel', () => {
   test('when members/me answers 403, says it may be not joined or a passing failure, without saying which', async () => {
     routes = membersMe(403, 'api.context.permissions.app_error');
     const out = await setup()('read_channel', { channel: CH, from: 'unread' }, true);
-    expect(out).toBe('Could not get the unread position of this channel (you have not joined, or a temporary Mattermost failure). If you have not joined, read with from: "latest". If you should be a member, wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
+    expect(out).toBe('Could not get the unread position of this channel (you have not joined, or a temporary Mattermost failure). If you have not joined, read with from: "latest". If you believe you have joined the channel, wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
   });
 
   test('a newest-first cursor keeps reading newest first even with from unread', async () => {
@@ -3449,6 +3613,18 @@ describe('search_files', () => {
     return sent();
   };
 
+  test('sends the offset TIME_ZONE has at the time of the call, not that of a date in terms', async () => {
+    routes = base();
+    try {
+      setTimeZone('America/New_York');
+      vi.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 6, 15));
+      await setup()('search_files', { terms: 'x before:2026-01-16' });
+    } finally {
+      setTimeZone('Asia/Tokyo');
+    }
+    expect(bodies['/files/search']).toMatchObject({ time_zone_offset: -14400 });
+  });
+
   test('searches all teams once in JST, asking for 100, without paging Mattermost', async () => {
     routes = base();
     await setup()('search_files', { terms: 'report ext:pdf', limit: 50 });
@@ -3560,7 +3736,7 @@ describe('search_files', () => {
 
   test('on a server with file search on, an in: that cannot be resolved is reported after one "*" request', async () => {
     routes = base();
-    expect(await setup()('search_files', { terms: 'x in:nowhere' }, true)).toBe('Channel "nowhere" was not found. If the name may be wrong, check it with search_channels. Private channels you have not joined and archived channels cannot be found by name (for an archived channel you were in, ask the user for its ID and give the ID in in: to search it). If you should be a member, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
+    expect(await setup()('search_files', { terms: 'x in:nowhere' }, true)).toBe('Channel "nowhere" was not found. If the name may be wrong, check it with search_channels. Private channels you have not joined and archived channels cannot be found by name (for an archived channel you were in, ask the user for its ID and give the ID in in: to search it). If you believe you have joined the channel, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
     expect(searched).toEqual(['*']);
   });
 
@@ -3575,7 +3751,7 @@ describe('search_files', () => {
       searched.push((bodies['/files/search'] as { terms: string }).terms);
       return mmError(500)();
     } };
-    expect(await setup()('search_files', { terms: 'x in:nowhere' }, true)).toBe('Channel "nowhere" was not found. If the name may be wrong, check it with search_channels. Private channels you have not joined and archived channels cannot be found by name (for an archived channel you were in, ask the user for its ID and give the ID in in: to search it). If you should be a member, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
+    expect(await setup()('search_files', { terms: 'x in:nowhere' }, true)).toBe('Channel "nowhere" was not found. If the name may be wrong, check it with search_channels. Private channels you have not joined and archived channels cannot be found by name (for an archived channel you were in, ask the user for its ID and give the ID in in: to search it). If you believe you have joined the channel, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
     expect(searched).toEqual(['*']);
   });
 
@@ -3619,9 +3795,9 @@ describe('search_files', () => {
     test('says a channel is not found, for a name, a channel_id or team/channel answered with 403 or 404, each in its own words, without searching for the terms', async () => {
       routes = { ...base(), [`GET /channels/${B}`]: mmError(403), 'GET /teams/name/team-b/channels/name/dup': mmError(404) };
       const call = setup();
-      expect(await call('search_files', { terms: 'x in:nowhere' }, true)).toBe('Channel "nowhere" was not found. If the name may be wrong, check it with search_channels. Private channels you have not joined and archived channels cannot be found by name (for an archived channel you were in, ask the user for its ID and give the ID in in: to search it). If you should be a member, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
-      expect(await call('search_files', { terms: `x -in:${B}` }, true)).toBe(`You do not have permission to view channel "${B}" (for example, a private channel you have not joined). If you should be a member, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server's permission settings; ask an administrator to check.`);
-      expect(await call('search_files', { terms: 'x in:team-b/dup' }, true)).toBe('Channel "team-b/dup" was not found. If the name may be wrong, check it with search_channels. Private channels you have not joined and archived channels cannot be found by name (for an archived channel you were in, ask the user for its ID and give the ID in in: to search it). If you should be a member, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
+      expect(await call('search_files', { terms: 'x in:nowhere' }, true)).toBe('Channel "nowhere" was not found. If the name may be wrong, check it with search_channels. Private channels you have not joined and archived channels cannot be found by name (for an archived channel you were in, ask the user for its ID and give the ID in in: to search it). If you believe you have joined the channel, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
+      expect(await call('search_files', { terms: `x -in:${B}` }, true)).toBe(`You do not have permission to view channel "${B}" (for example, a private channel you have not joined). If you believe you have joined the channel, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server's permission settings; ask an administrator to check.`);
+      expect(await call('search_files', { terms: 'x in:team-b/dup' }, true)).toBe('Channel "team-b/dup" was not found. If the name may be wrong, check it with search_channels. Private channels you have not joined and archived channels cannot be found by name (for an archived channel you were in, ask the user for its ID and give the ID in in: to search it). If you believe you have joined the channel, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
       routes[`GET /channels/${B}`] = mmError(404, 'app.channel.get.existing.app_error');
       expect(await call('search_files', { terms: `x in:${B}` }, true)).toBe(`Channel "${B}" was not found. If the ID is wrong, check it with search_channels.`);
       routes['GET /teams/name/team-b/channels/name/dup'] = mmError(404, 'app.team.get_by_name.missing.app_error');
@@ -3721,14 +3897,14 @@ describe('list_channel_members', () => {
   test('says members of a channel the user has not joined cannot be seen, without asking for the count', async () => {
     routes = { ...base(), 'GET /users': mmError(403, 'api.context.permissions.app_error') };
     const out = await setup()('list_channel_members', { channel: C }, true);
-    expect(out).toBe('You do not have permission to view this channel\'s members. Members of a channel you have not joined cannot be seen, even for a public channel. If you should be a member, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
+    expect(out).toBe('You do not have permission to view this channel\'s members. Members of a channel you have not joined cannot be seen, even for a public channel. If you believe you have joined the channel, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
     expect(hits).not.toContain(`GET /channels/${C}/stats`);
   });
 
   test('says the same when the user leaves the channel between reading the members and the count, and passes other errors of the count through', async () => {
     routes = { ...base(), [`GET /channels/${C}/stats`]: mmError(403, 'api.context.permissions.app_error') };
     const call = setup();
-    expect(await call('list_channel_members', { channel: C }, true)).toBe('You do not have permission to view this channel\'s members. Members of a channel you have not joined cannot be seen, even for a public channel. If you should be a member, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
+    expect(await call('list_channel_members', { channel: C }, true)).toBe('You do not have permission to view this channel\'s members. Members of a channel you have not joined cannot be seen, even for a public channel. If you believe you have joined the channel, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
     routes[`GET /channels/${C}/stats`] = mmError(404);
     expect(await call('list_channel_members', { channel: C }, true)).toContain('Mattermost returned an error (404)');
   });
@@ -3736,7 +3912,7 @@ describe('list_channel_members', () => {
   test('words 403 and 404 from fetching the channel as get_channel does', async () => {
     routes = { ...base(), 'GET /users/me/teams': () => [], [`GET /channels/${C}`]: mmError(403) };
     const call = setup();
-    expect(await call('list_channel_members', { channel: C }, true)).toBe('You do not have permission to view this channel (for example, a private channel you have not joined). If you should be a member, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
+    expect(await call('list_channel_members', { channel: C }, true)).toBe('You do not have permission to view this channel (for example, a private channel you have not joined). If you believe you have joined the channel, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
     routes[`GET /channels/${C}`] = mmError(404, 'app.channel.get.existing.app_error');
     const missing = await call('list_channel_members', { channel: C }, true);
     expect(missing).toContain('Channel not found');

@@ -3,7 +3,7 @@ import type { CallToolResult, ToolAnnotations } from '@modelcontextprotocol/sdk/
 import { z } from 'zod';
 import { CallAborted, MmError, UpstreamUnavailable, type MmClient } from '../mattermost/client.ts';
 import { MAX_OPEN_DOWNLOAD_URLS } from '../store.ts';
-import { offsetMinutesAt, timeZone, zonedDay } from '../zone.ts';
+import { dayStartOffsetMinutes, offsetMinutesAt, timeZone, zonedDay } from '../zone.ts';
 import { msg } from '../i18n/index.ts';
 import { idArg } from './args.ts';
 import { bodyCutNote, BODY_MAX_CHARS, decodeCursor, encodeCursor, fileLine, formatPost, formatTime, graphemeCount, indented, InputError, localTime, oneLine, postTruncated, postUserIds, truncate, unformat, type MmFileInfo, type MmPost } from './format.ts';
@@ -159,7 +159,7 @@ async function fileText(mm: ReadMm, uid: string, fileId: string, f: MmFileInfo, 
   return { content: [{ type: 'text', text: head.join('\n') }, { type: 'text', text: shown }] };
 }
 
-// Not the offset of each date searched: Mattermost takes one offset per search, as its own client sends the user's current one.
+// Not the offset of a date in the user's terms: they can hold several dates, and Mattermost takes one offset per search.
 const offsetSec = () => offsetMinutesAt(Date.now()) * 60;
 const nextDay = (day: string) => new Date(Date.parse(day) + DAY_MS).toISOString().slice(0, 10);
 const prevDay = (day: string) => new Date(Date.parse(day) - DAY_MS).toISOString().slice(0, 10);
@@ -199,10 +199,10 @@ export function render({ lines, next, posts = [], notes = [] }: Page): string {
 // Not writing an unknown partner as @<user_id>: it would be taken for a username and passed to tools that look users up by name.
 export const dmPartner = (username: string | undefined, userId: string) => (username ? `@${username}` : msg().read.unknownUser(userId));
 
-// archived is a field rather than words added to the display name: a display name written as "（アーカイブ済み）" would otherwise pass for one.
+// Not marking archived with words added to the display name: a display name written like that mark would pass for one.
 export function channelLines(c: ChannelRef & { archived?: boolean }): string[] {
   return [
-    // Not the display name first: a name written as "（name: …、channel_id: …）" would then come before the real id.
+    // Not the display name first: a name written like the name and id fields would then come before the real ones.
     msg().read.channelLine(c.id, c.name, !!c.archived, oneLine(c.displayName) || c.name),
     c.teamId ? msg().read.teamLine(c.teamName, c.teamId) : msg().read.noTeam,
   ];
@@ -224,7 +224,7 @@ function postChannelError(e: unknown): never {
   throw e;
 }
 
-// Not the channel first on a shared line: the display name, written by users, would then sit before the real team, and a name ending in "| チーム: …（team_id: …）" would be read first.
+// Not the channel first on a shared line: the display name, written by users, would then sit before the real team, and a name ending like a team field would be read first.
 export function channelInline(c: ChannelRef & { archived?: boolean }): string {
   const [channel, team] = channelLines(c);
   return `${team} | ${channel}`;
@@ -1145,7 +1145,7 @@ export function registerReadTools(server: McpServer, ctx: ToolContext): void {
     },
     async ({ unread_only, limit, cursor }, mm) => {
       const c = cursorOf(z.object({
-        before: z.string().regex(/^\d{4}-\d\d-\d\d$/).optional(),
+        before: z.iso.date().optional(),
         last: z.object({ create_at: z.number().int(), id: z.string() }).optional(),
         unread: z.boolean().optional(),
         per_page: perPage(50),
@@ -1155,7 +1155,8 @@ export function registerReadTools(server: McpServer, ctx: ToolContext): void {
       const me = await mm.call<MentionUser>(uid, 'GET', '/users/me');
       const terms = mentionTerms(me).map((t) => `"${t}"`).join(' ');
       const notes: string[] = [];
-      let unreadAfter = '';
+      let floor = 0;
+      let floorDay = '';
       let isUnread = (_: MmPost) => true;
       if (unread) {
         const crt = (await collapsedThreads(mm, uid)).on;
@@ -1179,20 +1180,30 @@ export function registerReadTools(server: McpServer, ctx: ToolContext): void {
         // Not taking a read position of 0 as the floor: a channel never viewed or a thread first mentioned in a reply has 0, though nothing in it predates the channel or the root post.
         const floors = [...[...chans].map(([id, at]) => at || created.get(id)!), ...[...threads.values()].map((t) => Math.max(t.last_viewed_at, t.post.create_at))];
         // Not Math.min(...floors): the floors grow with the channels and threads, and spreading them as arguments throws a RangeError past a limit.
-        unreadAfter = ` after:${prevDay(zonedDay(floors.reduce((a, b) => Math.min(a, b))))}`;
+        floor = floors.reduce((a, b) => Math.min(a, b));
+        floorDay = zonedDay(floor);
       }
       let before = c?.before;
       let last = c?.last;
       const shown: MmPost[] = [];
       let next: object | undefined;
       for (let round = 1; ; round++) {
+        const offset = before ? dayStartOffsetMinutes(before) : offsetMinutesAt(Date.now());
+        let after = '';
+        if (floorDay) {
+          // Not always the day before the floor's: at the one offset sent, the floor's day can start after the floor.
+          const startsLate = Date.parse(floorDay) - offset * 60_000 > floor;
+          after = ` after:${prevDay(startsLate ? prevDay(floorDay) : floorDay)}`;
+        }
         // Not paging Mattermost's search: its database search returns nothing for page > 0, so older hits are reached by moving before: back a day at a time.
         const r = await mm.call<PostList>(uid, 'POST', '/posts/search', {
-          terms: `${terms}${unreadAfter}${before ? ` before:${before}` : ''}`, is_or_search: true, include_deleted_channels: false, time_zone_offset: offsetSec(), page: 0, per_page: MM_SEARCH_CAP,
+          terms: `${terms}${after}${before ? ` before:${before}` : ''}`, is_or_search: true, include_deleted_channels: false, time_zone_offset: Math.round(offset * 60), page: 0, per_page: MM_SEARCH_CAP,
         });
         const all = r.order.map((id) => r.posts[id]).filter(Boolean).sort(newestFirst);
-        const full = all.length >= MM_SEARCH_CAP;
-        const d = full ? zonedDay(all.at(-1)!.create_at) : '';
+        const filled = all.length >= MM_SEARCH_CAP;
+        const d = filled ? zonedDay(all.at(-1)!.create_at) : '';
+        // Not going on when the 100 reach past the floor's day: nothing older is unread.
+        const full = filled && d >= floorDay;
         const oneDay = full && zonedDay(all[0].create_at) === d;
         // Not showing day D's hits when the 100 are full: D's older posts may lie beyond the 100, so D is searched again in full next time.
         const rest = (full && !oneDay ? all.filter((p) => zonedDay(p.create_at) > d) : all)

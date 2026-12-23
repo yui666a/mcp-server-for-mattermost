@@ -604,7 +604,7 @@ describe('send_message with file_ids from prepare_upload', () => {
 
   test.each([
     [2, 'Attached 2 file(s)'],
-    [1, 'Mattermost removed 1 of the 2 attached file(s), so they are not on the post (you lack permission to download the files, so which ones were removed is unknown).'],
+    [1, 'Mattermost removed 1 of the 2 attached file(s), so it is not on the post (you lack permission to download the files, so which ones were removed is unknown).'],
   ])('when Mattermost hides the files (ABAC) and counts %i, it reports by the count and marks every file as posted', async (count, message) => {
     const f = fakeMm({ redact: count });
     uploaded(f, [F1, F2]);
@@ -631,7 +631,7 @@ describe('send_message with file_ids from prepare_upload', () => {
     await expect(f.send({ channel: 'team-a/dup', message: 'hidden', file_ids: [F1, F2] })).rejects.toBeInstanceOf(UpstreamUnavailable);
     f.advance(31_000);
     const r = await f.send({ channel: 'team-a/dup', message: 'hidden', file_ids: [F1, F2] });
-    expect(textOf(r)).toContain('Mattermost removed 1 of the 2 attached file(s), so they are not on the post.');
+    expect(textOf(r)).toContain('Mattermost removed 1 of the 2 attached file(s), so it is not on the post.');
     expect(textOf(r)).not.toContain('which ones were removed is unknown');
     expect(f.store.uploadedFiles(UID, [F1, F2]).map((x) => x.postId)).toEqual([id(1), null]);
     const sent = f.created as { pending_post_id?: string }[];
@@ -701,6 +701,15 @@ describe('send_message with file_ids from prepare_upload', () => {
     const sid = holdBySchedule(f, [F1]);
     await expect(f.send({ channel: 'team-a/dup', message: 'x', file_ids: [F1] })).rejects.toThrow(`is attached to a scheduled message (scheduled ID: ${sid})`);
     expect(f.created).toHaveLength(0);
+  });
+
+  test('the refusal of a file a schedule holds points to cancel_scheduled_message, and does not say the file is used elsewhere', async () => {
+    const f = fakeMm();
+    uploaded(f, [F1]);
+    holdBySchedule(f, [F1]);
+    const e = await f.send({ channel: 'team-a/dup', message: 'x', file_ids: [F1] }).then(() => undefined, (x: Error) => x);
+    expect(e?.message).toContain('cancel it with cancel_scheduled_message to use the file');
+    expect(e?.message).not.toContain('elsewhere');
   });
 
   test('a file already recorded as posted that a schedule also holds is refused as already posted', async () => {

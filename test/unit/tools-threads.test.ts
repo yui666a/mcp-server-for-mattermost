@@ -245,7 +245,7 @@ describe('list_followed_threads', () => {
     routes[`GET /users/${U1}/teams/${T1}/threads`] = () => page([thread(TH1, CH1, now), thread(TH_DM, DM, now + 1)]);
     const second = await call('list_followed_threads', { cursor: cursorIn(first.text) });
     expect(order(second.text)).toEqual([TH_DM]);
-    expect(second.text).toContain('(1 more threads had replies after the previous page and did not fit on this page. Start again from the first page without a cursor.)');
+    expect(second.text).toContain('(1 more thread had replies after the previous page and did not fit on this page. Start again from the first page without a cursor.)');
     expect(cursorIn(second.text)).toBeUndefined();
   });
 
@@ -472,7 +472,7 @@ describe('follow_thread and unfollow_thread', () => {
     };
     for (const name of ['follow_thread', 'unfollow_thread']) {
       expect((await setup().call(name, { post_id: GONE })).text, name).toContain('The post was not found (it was deleted, or it does not exist).');
-      expect((await setup().call(name, { post_id: HIDDEN })).text, name).toContain('You do not have permission to view this post (for example, in a private channel you have not joined). If you should be a member, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
+      expect((await setup().call(name, { post_id: HIDDEN })).text, name).toContain('You do not have permission to view this post (for example, in a private channel you have not joined). If you believe you have joined the channel, this may be a temporary Mattermost failure. Wait a moment and retry. If it persists, you may have been removed from the channel, or the read permission may have been removed in the server\'s permission settings; ask an administrator to check.');
       expect((await setup().call(name, { post_id: 'bad' })).isError, name).toBe(true);
     }
     expect(writes()).toEqual([]);

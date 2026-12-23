@@ -100,6 +100,7 @@ export async function resolveChannel(mm: Mm, userId: string, spec: string, opts:
       const found = await byName(mm, userId, lower, await myTeams(mm, userId));
       if (!found.length) throw e;
       // Not used in place of the ID: a user ID or post ID mistaken for a channel would send to whoever named a channel after it.
+      // Not join(' '): each text brings its own separator (see the top of i18n/en.ts).
       throw new InputError([
         msg().resolve.channelIdMissing(s),
         msg().resolve.sameNameExists(found.map((f) => `${f.teamName}/${lower}`)),

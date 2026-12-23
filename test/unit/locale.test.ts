@@ -71,14 +71,14 @@ test('no Japanese in tool descriptions under en', async () => {
   }
 });
 
-test('every tool description is Japanese under ja', async () => {
+test('every tool description, the ones of arguments included, is Japanese under ja', async () => {
   const en = new Map((await setup().tools()).map((t) => [t.name, t.description]));
   setLocale('ja');
   const ja = await setup().tools();
   expect(ja.map((t) => t.name).sort()).toEqual([...en.keys()].sort());
   for (const t of ja) {
     expect(t.description, t.name).not.toBe(en.get(t.name));
-    expect(t.description, t.name).toMatch(JAPANESE);
+    for (const d of descriptions(t)) expect(d, t.name).toMatch(JAPANESE);
   }
 });
 

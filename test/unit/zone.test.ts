@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { localToEpoch, offsetMinutesAt, zonedDay, zonedIso } from '../../src/zone.ts';
+import { dayStartOffsetMinutes, localToEpoch, offsetMinutesAt, zonedDay, zonedIso } from '../../src/zone.ts';
 
 const local = (y: number, mo: number, d: number, h: number, mi: number) => ({ y, mo, d, h, mi, s: 0, ms: 0 });
 
@@ -32,4 +32,23 @@ test('a local time skipped by daylight saving time is undefined', () => {
 
 test('a local time repeated by daylight saving time is the earlier moment, on daylight time', () => {
   expect(localToEpoch(local(2026, 11, 1, 1, 30), 'America/New_York')).toBe(Date.UTC(2026, 10, 1, 5, 30));
+});
+
+test.each([
+  ['a winter day', '2026-01-15', 'America/New_York', -300],
+  ['a summer day', '2026-07-15', 'America/New_York', -240],
+  ['the day daylight saving time starts, after its midnight', '2026-03-08', 'America/New_York', -300],
+  ['the day daylight saving time ends, after its midnight', '2026-11-01', 'America/New_York', -240],
+  ['a day whose first hour is skipped', '2026-09-06', 'America/Santiago', -240],
+  ['the day after one whose last hour is repeated', '2026-04-05', 'America/Santiago', -240],
+  ['a day whose first hour is repeated', '2026-11-01', 'America/Havana', -240],
+])('midnight of %s, read at the offset of its start, is the moment the day starts', (_, day, tz, offset) => {
+  expect(dayStartOffsetMinutes(day, tz)).toBe(offset);
+  const start = Date.parse(day) - offset * 60_000;
+  expect(zonedDay(start, tz)).toBe(day);
+  expect(zonedDay(start - 1, tz) < day).toBe(true);
+});
+
+test('a day the zone skipped has the offset in force before it', () => {
+  expect(dayStartOffsetMinutes('2011-12-30', 'Pacific/Apia')).toBe(-600);
 });

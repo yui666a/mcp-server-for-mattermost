@@ -1,11 +1,17 @@
+const UTC_NAMES = /^((Etc\/)?(UTC|UCT|Universal|Zulu|Greenwich|GMT|GMT0|GMT[+-]0)|\+00:00)$/;
+
 export function zoneOf(v: string | undefined): string {
   if (!v) return 'UTC';
+  let tz: string;
   try {
-    new Intl.DateTimeFormat('en', { timeZone: v });
+    tz = new Intl.DateTimeFormat('en', { timeZone: v }).resolvedOptions().timeZone;
   } catch {
     throw new Error('TIME_ZONE must be an IANA time zone name');
   }
-  return v;
+  // Not resolvedOptions alone: it leaves +00:00 as is, and the ECMA-402 time zone canonicalization proposal has it keep the other names of UTC too.
+  if (UTC_NAMES.test(tz)) return 'UTC';
+  // Not tz for every name: it also turns the current name of a zone into an old one (Asia/Kolkata into Asia/Calcutta).
+  return tz.toLowerCase() === v.toLowerCase() ? tz : v;
 }
 
 let current = 'UTC';
@@ -47,4 +53,12 @@ export function localToEpoch(f: { y: number; mo: number; d: number; h: number; m
   const offsets = new Set([offsetMinutesAt(asUtc - 86_400_000, tz), offsetMinutesAt(asUtc + 86_400_000, tz)]);
   const fits = [...offsets].map((o) => asUtc - o * 60_000).filter((t) => offsetMinutesAt(t, tz) * 60_000 === asUtc - t);
   return fits.length ? Math.min(...fits) : undefined;
+}
+
+// Not localToEpoch at 00:00: it gives undefined on a day whose first hour is skipped, though that day has a start.
+export function dayStartOffsetMinutes(day: string, tz = timeZone()): number {
+  const asUtc = Date.parse(day);
+  const offsets = [offsetMinutesAt(asUtc - 86_400_000, tz), offsetMinutesAt(asUtc + 86_400_000, tz)];
+  const startsDay = (t: number) => zonedDay(t, tz) === day && zonedDay(t - 1, tz) < day;
+  return offsets.find((o) => startsDay(asUtc - o * 60_000)) ?? offsets[0];
 }
