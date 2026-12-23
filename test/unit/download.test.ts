@@ -397,14 +397,14 @@ describe('prepare_download', () => {
     ['a zero-width space, a BOM and a tag character', 'a\u200Bb\uFEFFc\u{E0041}.txt', 'a_b_c_.txt'],
     ['a name Windows reserves', 'con.txt', '_con.txt'],
     ['a name Windows reserves before the first of two dots', 'NUL.tar.gz', '_NUL.tar.gz'],
-    ['a name Windows reserves with a superscript digit', 'COM¹.log', '_COM¹.log'],
+    ['a name Windows reserves with a superscript digit', 'COM¹.log', '_COM1.log'],
     ['a name Windows reserves and a trailing dot', 'AUX.', '_AUX'],
-    ['a name Windows reserves and a space before the extension', 'lpt9 .pdf', '_lpt9 .pdf'],
+    ['a reserved word and a space before the extension, which becomes a longer word', 'lpt9 .pdf', 'lpt9_.pdf'],
     ['a name Windows reserves behind a dash and before a dot', '-con.txt.', '_con.txt'],
     ['COM0, which Windows does not reserve', 'COM0.txt', 'COM0.txt'],
     ['a longer word starting with a reserved name', 'console.txt', 'console.txt'],
     ['trailing dots and spaces', 'a.pdf. .', 'a.pdf'],
-    ['a trailing full-width space, which is kept', '報告書\u3000', '報告書\u3000'],
+    ['a trailing full-width space', '報告書\u3000', '報告書'],
   ])('suggests a file name for %s', async (_, name, safe) => {
     const s = setup();
     info = { ...info, name };
@@ -416,6 +416,36 @@ describe('prepare_download', () => {
     const s = setup();
     info = { ...info, name };
     expect(suggested((await call(s, { file_id: FILE })).text)).toBe(FILE);
+  });
+
+  test.each([
+    ['spaces of any width', 'a b\u00A0c\u2003d\u3000e.pdf', 'a_b_c_d_e.pdf'],
+    ['full-width symbols', 'a＂b＇c＆d％e（f）.pdf', 'a_b_c_d_e_f_.pdf'],
+    ['full-width letters and digits, which become ordinary ones', 'Ｑ１．ｐｄｆ', 'Q1.pdf'],
+    ['a full-width reserved name', 'ｎｕｌ．txt', '_nul.txt'],
+    ['a leading full-width dash', '－rf.pdf', 'rf.pdf'],
+    ['leading dashes of other lengths', '–—―rf.pdf', '___rf.pdf'],
+    ['modifier letters and clicks', 'a\u01C0b\u01C3cʹdʺeʼfˆgˇhˈiˋj\u02FFk.pdf', 'a_b_c_d_e_f_g_h_i_j_k.pdf'],
+    ['other symbols, those shown as emoji only on request included', 'a¦b¥c→d★e〜f〈g〉h♥i♂j.pdf', 'a_b_c_d_e_f_g_h_i_j.pdf'],
+    ['Japanese, a number and punctuation, which are kept', '【重要】売上❶、「確定」『最終』。.xlsx', '【重要】売上❶、「確定」『最終』。.xlsx'],
+    ['an emoji, which is kept', '🎉.png', '🎉.png'],
+    ['an accent written as a combining mark, which joins its letter', 'Cafe\u0301 a\u0300.txt', 'Caf\u00E9_\u00E0.txt'],
+    ['Thai with combining marks, which are kept', 'ที่.txt', 'ที่.txt'],
+    ['the combining marks that are replaced when they join no letter', 'q\u0300q\u0301q\u0302q\u0303q\u0304q\u0305q\u0306q\u0308q\u030Cq\u030Eq\u0327q\u20DD.txt', 'q_q_q_q_q_q_q_q_q_q_q_q_.txt'],
+    ['the letters, the number and the middle dot that are replaced', 'aŠbšc〇d・e･f.txt', 'a_b_c_d_e_f.txt'],
+    ['leading spaces of any width', ' \u00A0\u1680\u2003\u3000報告 書.pdf', '報告_書.pdf'],
+    ['a leading dash and dot behind and between spaces', ' - \u3000.-rf.pdf', 'rf.pdf'],
+    ['a leading prolonged sound mark, full-width or half-width', 'ーｰrf.pdf', 'rf.pdf'],
+    ['a name of nothing but prolonged sound marks', 'ーｰ.', FILE],
+    ['a prolonged sound mark after the first letter, which is kept', 'サーバー.txt', 'サーバー.txt'],
+  ])('the suggested name for %s', (_, name, safe) => {
+    expect(safeFileName(name, FILE)).toBe(safe);
+  });
+
+  test('of the printable ASCII characters, the suggested name keeps only letters, digits, ".", "_" and "-"', () => {
+    const ascii = Array.from({ length: 0x7f - 0x20 }, (_, i) => String.fromCharCode(0x20 + i));
+    expect(ascii.filter((c) => safeFileName(`a${c}b`, FILE) === `a${c}b`).join('')).toBe('-.0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz');
+    expect(ascii.filter((c) => !/[\w.-]/.test(c)).map((c) => safeFileName(`a${c}b`, FILE))).toEqual(Array(30).fill('a_b'));
   });
 
   test('a file the user cannot see is refused without issuing a URL', async () => {
