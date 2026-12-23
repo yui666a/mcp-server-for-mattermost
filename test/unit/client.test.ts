@@ -715,6 +715,22 @@ describe('callStream timers', () => {
     expect(e).toMatchObject({ status: 403 });
   });
 
+  test('a request resent late in the call gets only what is left of the call deadline', async () => {
+    let t = 0;
+    const late = new MmClient(cfg, store, limiter, { fetch: fetchMock, now: () => t });
+    api = (access, req) => {
+      if (access === 'a2') return stuckBody(req, { status: 403 });
+      t = CALL_DEADLINE_MS - 3_000;
+      return mmError(401, 'api.context.session_expired.app_error');
+    };
+    const settled = vi.fn();
+    const p = failure(late.callStream('u1', '/files/f1', undefined, vi.fn())).finally(settled);
+    await vi.advanceTimersByTimeAsync(5 + 2_999);
+    expect(settled).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await p).toMatchObject({ name: 'MmError', status: 403 });
+  });
+
   test('a body sent after a 401 → refresh → retry is not cut either', async () => {
     // Not the real AbortSignal.timeout: fake timers do not advance it, so a body still tied to it would pass unnoticed.
     vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {

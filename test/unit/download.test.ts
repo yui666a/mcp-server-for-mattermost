@@ -2,6 +2,7 @@ import { request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { downloadHandler } from '../../src/download.ts';
+import { safeFileName } from '../../src/mcp/tools-read.ts';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { makeApp, SLOW } from './helpers.ts';
 
@@ -256,24 +257,49 @@ describe('prepare_download', () => {
 
   const get = (s: ReturnType<typeof setup>, url: string) => s.req.get(url).buffer(true).parse((res, cb) => { res.on('data', () => {}); res.on('end', () => cb(null, null)); });
 
+  // The whole name, not a prefix of the line: something left at its end would pass unnoticed.
+  const suggested = (text: string) => text.match(/^Suggested file name: (.*) \(use this rather than/m)?.[1];
+
+  test('suggests a file name in time that grows with its length, however many dots and spaces it has', async () => {
+    const started = performance.now();
+    safeFileName('a' + '. '.repeat(100_000) + 'b', FILE);
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+
   test.each([
     ['a name with path separators and a leading dot', '../../.ssh/authorized_keys', '_.._.ssh_authorized_keys'],
     ['a name with a leading dash', '-rf.pdf', 'rf.pdf'],
     ['a name with shell quotes and a dollar sign', "a'b\"c`d$e.pdf", 'a_b_c_d_e.pdf'],
+    ['a name with typographic quotes', 'a‘b’c‚d‛e“f”g„h.pdf', 'a_b_c_d_e_f_g_h.pdf'],
+    ['a leading dash behind a ZWNJ', '\u200C-rf.pdf', 'rf.pdf'],
+    ['a leading dot behind a ZWJ', '\u200D.bashrc', 'bashrc'],
     ['a name with control characters', 'a\nb\tc.pdf', 'a_b_c.pdf'],
     ['a name with a right-to-left override and a line separator', 'invoice\u202Efdp.exe\u2028x', 'invoice_fdp.exe_x'],
     ['a name with characters Windows refuses', 'a:b*c?d<e>f|g.pdf', 'a_b_c_d_e_f_g.pdf'],
+    ['an emoji joined by a ZWJ, which is kept,', '👨\u200D💻.png', '👨\u200D💻.png'],
+    ['a Persian word with a ZWNJ, which is kept,', 'می\u200Cخواهم.txt', 'می\u200Cخواهم.txt'],
+    ['a zero-width space, a BOM and a tag character', 'a\u200Bb\uFEFFc\u{E0041}.txt', 'a_b_c_.txt'],
+    ['a name Windows reserves', 'con.txt', '_con.txt'],
+    ['a name Windows reserves before the first of two dots', 'NUL.tar.gz', '_NUL.tar.gz'],
+    ['a name Windows reserves with a superscript digit', 'COM¹.log', '_COM¹.log'],
+    ['a name Windows reserves and a trailing dot', 'AUX.', '_AUX'],
+    ['a name Windows reserves and a space before the extension', 'lpt9 .pdf', '_lpt9 .pdf'],
+    ['a name Windows reserves behind a dash and before a dot', '-con.txt.', '_con.txt'],
+    ['COM0, which Windows does not reserve,', 'COM0.txt', 'COM0.txt'],
+    ['a longer word starting with a reserved name', 'console.txt', 'console.txt'],
+    ['trailing dots and spaces', 'a.pdf. .', 'a.pdf'],
+    ['a trailing full-width space, which is kept,', '報告書\u3000', '報告書\u3000'],
   ])('suggests a file name with %s made safe for a shell path', async (_, name, safe) => {
     const s = setup();
     info = { ...info, name };
     const r = await call(s, { file_id: FILE });
-    expect(r.text).toContain(`file name: ${safe}`);
+    expect(suggested(r.text)).toBe(safe);
   });
 
-  test('suggests the file_id as the name when nothing of the name is left', async () => {
+  test.each(['...', ' . ', '\u200D', '\u200C.\u200D'])('suggests the file_id as the name when nothing of the name %j is left', async (name) => {
     const s = setup();
-    info = { ...info, name: '...' };
-    expect((await call(s, { file_id: FILE })).text).toContain(`file name: ${FILE}`);
+    info = { ...info, name };
+    expect(suggested((await call(s, { file_id: FILE })).text)).toBe(FILE);
   });
 
   test('a file the user cannot see is refused without issuing a URL', async () => {
