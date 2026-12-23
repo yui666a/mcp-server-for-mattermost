@@ -31,9 +31,9 @@ export class MmError extends Error {
 
 type Cred = { access: string; refresh: string; version: number };
 type Refreshed = MmTokens & { saved: boolean };
-type Attempt = { sent: boolean; doubt?: boolean; requests: number; deadline: number; signal?: AbortSignal; stream?: boolean };
+type Attempt = { sent: boolean; doubt?: boolean; requests: number; deadline: number; signal?: AbortSignal; stream?: boolean; timer?: ReturnType<typeof setTimeout> };
 type Send = (access: string) => Promise<Response>;
-type Read<T> = (res: Response) => Promise<T>;
+type Read<T> = (res: Response, at: Attempt) => Promise<T>;
 // res is undefined when Mattermost answered nothing usable for this pair (invalid_grant, or revoked meanwhile).
 type Outcome = { res?: Response; used: number };
 
@@ -78,25 +78,30 @@ export class MmClient {
     return this.request(mmUserId, 'GET', path, undefined, signal, (res) => this.bytes(res, opts?.maxBytes), range);
   }
 
-  // The body is the caller's to read; the request timeout covers only the wait for the response to start.
-  callStream<T>(mmUserId: string, path: string, signal: AbortSignal | undefined, write: Read<T>): Promise<T> {
-    return this.request(mmUserId, 'GET', path, undefined, signal, async (res) => {
-      await this.check(res);
+  // Not leaving the timeout on the body handed to write, which may take longer than any request; it covers an error response until its body is read.
+  callStream<T>(mmUserId: string, path: string, signal: AbortSignal | undefined, write: (res: Response) => Promise<T>): Promise<T> {
+    return this.request(mmUserId, 'GET', path, undefined, signal, async (res, at) => {
+      try {
+        await this.check(res);
+      } finally {
+        clearTimeout(at.timer);
+      }
       return write(res);
     }, undefined, true);
   }
 
   private async request<T>(mmUserId: string, method: string, path: string, body: unknown, signal: AbortSignal | undefined, read: Read<T>, headers?: Record<string, string>, stream = false): Promise<T> {
     const release = this.limiter.acquire(mmUserId);
+    const at: Attempt = { sent: false, requests: 0, deadline: this.deps.now() + CALL_DEADLINE_MS, signal, stream };
     try {
-      return await this.run(mmUserId, method, path, body, signal, read, headers, stream);
+      return await this.run(at, mmUserId, method, path, body, read, headers);
     } finally {
+      clearTimeout(at.timer);
       release();
     }
   }
 
-  private async run<T>(mmUserId: string, method: string, path: string, body: unknown, signal: AbortSignal | undefined, read: Read<T>, headers: Record<string, string> | undefined, stream: boolean): Promise<T> {
-    const at: Attempt = { sent: false, requests: 0, deadline: this.deps.now() + CALL_DEADLINE_MS, signal, stream };
+  private async run<T>(at: Attempt, mmUserId: string, method: string, path: string, body: unknown, read: Read<T>, headers: Record<string, string> | undefined): Promise<T> {
     const send: Send = (access) => this.send(at, mmUserId, access, method, path, body, headers);
     const cred = this.store.getMmCred(mmUserId);
     if (!cred) this.reauthorize(mmUserId, at);
@@ -124,7 +129,7 @@ export class MmClient {
   // Not turning a 4xx into CallAborted: MmError means Mattermost refused, which callers act on (dropping a send_message claim).
   private async reading<T>(read: Read<T>, res: Response, at: Attempt): Promise<T> {
     try {
-      return await read(res);
+      return await read(res, at);
     } catch (e) {
       if (at.signal?.aborted && e instanceof UpstreamUnavailable && !(e instanceof CallAborted)) throw new CallAborted(e.message, e.sent, e.status, e.id, e.plainBody);
       throw e;
@@ -226,9 +231,10 @@ export class MmClient {
     if (at.requests++ > 0) this.limiter.charge(mmUserId);
     const started = this.deps.now();
     const limit = Math.min(TIMEOUT_MS, ms);
+    clearTimeout(at.timer);
     // Not AbortSignal.timeout for a stream: fetch keeps its signal on the body, which would cut a download that outlasts it.
-    const untilStart = at.stream ? new AbortController() : undefined;
-    const timer = untilStart && setTimeout(() => untilStart.abort(new DOMException('timed out', 'TimeoutError')), limit);
+    const untilChecked = at.stream ? new AbortController() : undefined;
+    at.timer = untilChecked && setTimeout(() => untilChecked.abort(new DOMException('timed out', 'TimeoutError')), limit);
     const fields = { mm_user_id: mmUserId, method, path: path.split('?')[0].replace(/\/(name|username)\/[^/]+/g, '/$1/:name') };
     let res: Response;
     try {
@@ -241,7 +247,7 @@ export class MmClient {
         body: body === undefined || body instanceof Blob ? body : JSON.stringify(body),
         // Not following redirects keeps the bearer token from being sent anywhere but MM_URL.
         redirect: 'manual',
-        signal: AbortSignal.any([untilStart?.signal ?? AbortSignal.timeout(limit), ...(at.signal ? [at.signal] : [])]),
+        signal: AbortSignal.any([untilChecked?.signal ?? AbortSignal.timeout(limit), ...(at.signal ? [at.signal] : [])]),
       });
     } catch (e) {
       // A timeout or reset may have reached Mattermost, so only failures before connecting count as unsent.
@@ -249,8 +255,6 @@ export class MmClient {
       log('mm_api_failed', { ...fields, error: (e as Error)?.name, ms: this.deps.now() - started });
       if (at.signal?.aborted) throw new CallAborted('call aborted', at.sent);
       throw new UpstreamUnavailable('Mattermost unreachable', at.sent);
-    } finally {
-      clearTimeout(timer);
     }
     // Not counting a 401 as sent: Mattermost refuses an invalid session before calling the handler, so nothing was done.
     // This does not hold for an API whose handler returns 401 itself (deleteChannel, deleteUser); recheck before using one.

@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { loadConfig } from '../../src/config.ts';
 import { openDb } from '../../src/db.ts';
 import { CALL_DEADLINE_MS, CallAborted, MmClient, MmError, RateLimited, Reauthorize, UpstreamUnavailable } from '../../src/mattermost/client.ts';
@@ -672,6 +672,83 @@ test('callStream does not cut a body that takes longer than the call deadline on
   } finally {
     vi.useRealTimers();
   }
+});
+
+// As fetch does: an abort of the request's signal fails the body too.
+const stuckBody = (req: Request, init: ResponseInit): Response =>
+  new Response(new ReadableStream({ start: (c) => req.signal.addEventListener('abort', () => c.error(req.signal.reason)) }), init);
+
+describe('callStream timers', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    store.putMmCred('u1', 'a1', 'r1');
+  });
+  afterEach(() => vi.useRealTimers());
+
+  test.each([
+    [403, MmError, { status: 403, id: undefined, message: '' }],
+    [500, UpstreamUnavailable, { status: 500 }],
+  ])('a %i whose body stops midway is given up on at the request timeout, keeping the status', async (status, type, fields) => {
+    api = (_, req) => stuckBody(req, { status });
+    const write = vi.fn();
+    const settled = vi.fn();
+    const p = failure(client.callStream('u1', '/files/f1', undefined, write)).finally(settled);
+    await vi.advanceTimersByTimeAsync(19_999);
+    expect(settled).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    const e = await p;
+    expect(e).toBeInstanceOf(type);
+    expect(e).toMatchObject(fields);
+    expect(write).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  test('a request resent after a 401 has a timeout of its own, the one before it being cleared', async () => {
+    api = (access, req) => (access === 'a2' ? stuckBody(req, { status: 403 }) : mmError(401, 'api.context.session_expired.app_error'));
+    const p = failure(client.callStream('u1', '/files/f1', undefined, vi.fn()));
+    await vi.advanceTimersByTimeAsync(5);
+    expect(apiCalls.map((c) => c.access)).toEqual(['a1', 'a2']);
+    expect(vi.getTimerCount()).toBe(1);
+    await vi.advanceTimersByTimeAsync(20_000);
+    const e = await p;
+    expect(e).toBeInstanceOf(MmError);
+    expect(e).toMatchObject({ status: 403 });
+  });
+
+  test('a body sent after a 401 → refresh → retry is not cut either', async () => {
+    // Not the real AbortSignal.timeout: fake timers do not advance it, so a body still tied to it would pass unnoticed.
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      const c = new AbortController();
+      setTimeout(() => c.abort(new DOMException('timed out', 'TimeoutError')), ms);
+      return c.signal;
+    });
+    let feed!: ReadableStreamDefaultController<Uint8Array>;
+    api = (access, req) => (access === 'a2'
+      ? new Response(new ReadableStream({ start: (c) => { feed = c; req.signal.addEventListener('abort', () => c.error(req.signal.reason)); } }))
+      : mmError(401, 'api.context.session_expired.app_error'));
+    const p = client.callStream('u1', '/files/f1', undefined, async (res) => {
+      const reading = res.arrayBuffer();
+      await vi.advanceTimersByTimeAsync(CALL_DEADLINE_MS + 10_000);
+      feed.enqueue(Uint8Array.from([7]));
+      feed.close();
+      return [...new Uint8Array(await reading)];
+    });
+    await vi.advanceTimersByTimeAsync(5);
+    expect(await p).toEqual([7]);
+  });
+
+  test('no timeout is left running while write reads the body', async () => {
+    expect(await client.callStream('u1', '/files/f1', undefined, async () => vi.getTimerCount())).toBe(0);
+  });
+
+  test.each([
+    ['a 403', () => mmError(403, 'api.context.permissions.app_error')],
+    ['a redirect', () => new Response(null, { status: 302, headers: { location: 'http://elsewhere.example/' } })],
+  ])('no timeout is left running after a call that ends in %s', async (_, answer) => {
+    api = answer;
+    await failure(client.callStream('u1', '/files/f1', undefined, vi.fn()));
+    expect(vi.getTimerCount()).toBe(0);
+  });
 });
 
 test('call sends a Blob body as its bytes with the Blob\'s type, and sends the same bytes again after a 401 → refresh', async () => {
