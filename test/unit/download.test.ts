@@ -1,9 +1,13 @@
-import { request as httpRequest } from 'node:http';
+import { type IncomingHttpHeaders, request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { downloadHandler } from '../../src/download.ts';
+import { ja } from '../../src/i18n/ja.ts';
+import { safeFileName } from '../../src/mcp/tools-read.ts';
+import { MmClient } from '../../src/mattermost/client.ts';
+import { Limiter } from '../../src/mattermost/limiter.ts';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { makeApp } from './helpers.ts';
+import { makeApp, SLOW } from './helpers.ts';
 
 const UID = 'u'.repeat(26);
 const FILE = 'f'.repeat(26);
@@ -24,7 +28,7 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 function setup() {
-  const ctx = makeApp({}, async (input, init) => {
+  const upstream: typeof fetch = async (input, init) => {
     const req = new Request(input, init);
     const path = new URL(req.url).pathname.replace('/api/v4', '');
     if (req.method === 'GET' && path === `/files/${FILE}`) {
@@ -34,13 +38,15 @@ function setup() {
     if (req.method === 'GET' && path === `/files/${FILE}/info`) return Response.json(info);
     if (path === '/oauth/access_token') return Response.json({ id: 'api.oauth.get_access_token.refresh_token.app_error' }, { status: 404 });
     return Response.json({ id: 'app.file_info.get.app_error', message: 'not found' }, { status: 404 });
-  });
+  };
+  const ctx = makeApp({}, upstream);
   ctx.store.putMmCred(UID, 'mm-access', 'mm-refresh');
   const url = () => `/mcp/download/${ctx.store.createDownloadUrl({ mmUserId: UID, fileId: FILE })}`;
-  return { ...ctx, url };
+  return { ...ctx, upstream, url };
 }
 
-const logged = () => out.map((l) => JSON.parse(l)).filter((l) => l.event === 'download');
+const events = (...names: string[]) => out.map((l) => JSON.parse(l)).filter((l) => names.includes(l.event));
+const logged = () => events('download');
 
 describe('GET /mcp/download/:token', () => {
   const get = (s: ReturnType<typeof setup>, url: string) =>
@@ -114,18 +120,22 @@ describe('GET /mcp/download/:token', () => {
     onFile = () => Response.json({ id: 'api.context.session_expired.app_error' }, { status: 401 });
     const r = await s.req.get(url);
     expect(r.status).toBe(401);
+    expect(events('mm_api', 'mm_api_failed')).toEqual([expect.objectContaining({ event: 'mm_api', path: `/files/${FILE}`, status: 401 })]);
     expect(r.text).toContain('Reconnect the connector');
     expect(r.text).toContain('prepare_download');
     expect(r.text).not.toContain('same URL');
   });
 
-  test('a file deleted after the URL was issued answers 410, not a status that invites a retry', async () => {
+  test('a file Mattermost cannot find answers 410, saying to retry the same URL, then issue a new one, then check the Mattermost screen, and the same URL can be used again', async () => {
     const s = setup();
+    const url = s.url();
     onFile = () => Response.json({ id: 'app.file_info.get.app_error', message: 'gone' }, { status: 404 });
-    const r = await s.req.get(s.url());
+    const r = await s.req.get(url);
     expect(r.status).toBe(410);
-    expect(r.text).toContain('deleted');
-    expect(r.text).not.toContain('same URL');
+    expect(r.text).toContain('deleted, or cannot be read from storage');
+    expect(r.text).toMatch(/Wait a moment and retry the same URL.*still 410, issue a new URL with prepare_download.*new URL also answers 410, ask the user.*opens on the Mattermost screen/);
+    onFile = () => new Response(PDF);
+    expect((await get(s, url)).status).toBe(200);
   });
 
   test('passes no Content-Length for a compressed response, whose length fetch does not match to the bytes it decodes', async () => {
@@ -141,32 +151,47 @@ describe('GET /mcp/download/:token', () => {
     await get(s, s.url());
     expect(logged()).toEqual([{ ts: expect.any(String), event: 'download', mm_user_id: UID, outcome: 'ok', bytes: PDF.length, ms: expect.any(Number) }]);
   });
+
+  test('a status Mattermost refuses with is logged in the mm_api line of the file, which the download line does not have', async () => {
+    const s = setup();
+    onFile = () => Response.json({ id: 'api.context.permissions.app_error' }, { status: 403 });
+    await s.req.get(s.url());
+    expect(events('mm_api', 'mm_api_failed')).toEqual([expect.objectContaining({ event: 'mm_api', mm_user_id: UID, method: 'GET', path: `/files/${FILE}`, status: 403 })]);
+    expect(logged()).toEqual([{ ts: expect.any(String), event: 'download', mm_user_id: UID, outcome: 'MmError', bytes: 0, ms: expect.any(Number) }]);
+  });
 });
 
-function rawGet(port: number, path: string, opts: { leaveAfterData?: boolean; leaveAfterMs?: number } = {}) {
-  return new Promise<{ status?: number; bytes: number; error?: string }>((resolve) => {
-    const got: { status?: number; bytes: number; error?: string } = { bytes: 0 };
+type Got = { status?: number; headers?: IncomingHttpHeaders; bytes: number; error?: string };
+function rawGet(port: number, path: string, opts: { leaveAfterData?: boolean; leaveOn?: Promise<unknown>; unread?: boolean } = {}) {
+  return new Promise<Got>((resolve) => {
+    const got: Got = { bytes: 0 };
     const req = httpRequest({ port, path }, (res) => {
       got.status = res.statusCode;
+      got.headers = res.headers;
       res.on('data', (c: Buffer) => {
         got.bytes += c.length;
         if (opts.leaveAfterData) req.destroy();
       });
       res.on('error', (e) => { got.error = (e as NodeJS.ErrnoException).code ?? e.message; });
       res.on('close', () => resolve(got));
+      if (opts.unread) res.pause();
     });
     req.on('error', (e) => { got.error = (e as NodeJS.ErrnoException).code; resolve(got); });
-    if (opts.leaveAfterMs !== undefined) setTimeout(() => req.destroy(), opts.leaveAfterMs);
+    void opts.leaveOn?.then(() => req.destroy());
     req.end();
   });
 }
 
-describe('a body that does not come to its end', { timeout: 20_000 }, () => {
+// Not the 200 ms of the stall tests where another end is expected: a busy machine can hold the event loop that long, and the stall would come first.
+const IDLE_UNREACHED = 60_000;
+
+describe('a download over a real connection', { timeout: 20_000 }, () => {
   let close: (() => void) | undefined;
   afterEach(() => close?.());
-  async function listen() {
+  async function listen(idleMs = 200, limiter?: Limiter) {
     const s = setup();
-    const app = express().get('/mcp/download/:token', downloadHandler({ config: s.config, store: s.store, mm: s.mm, deps: { fetch, now: Date.now } }, 200));
+    const mm = limiter ? new MmClient(s.config, s.store, limiter, { fetch: s.upstream, now: Date.now }) : s.mm;
+    const app = express().get('/mcp/download/:token', downloadHandler({ config: s.config, store: s.store, mm, deps: { fetch, now: Date.now } }, idleMs));
     const server = app.listen(0);
     await new Promise((r) => server.once('listening', r));
     close = () => server.close();
@@ -176,7 +201,7 @@ describe('a body that does not come to its end', { timeout: 20_000 }, () => {
   test.each([
     ['after some bytes', [Uint8Array.from([1, 2, 3])], 3],
     ['before the first byte, once Mattermost has answered', [], 0],
-  ])('is cut off once no data has moved for the idle limit %s, and the URL is not given back', async (_, chunks, bytes) => {
+  ])('a body is cut off once no data has moved for the idle limit %s, and the URL is not given back', async (_, chunks, bytes) => {
     const s = await listen();
     onFile = () => new Response(new ReadableStream({ start: (c) => { for (const x of chunks) c.enqueue(x); } }), { headers: { 'content-length': '100' } });
     const url = s.url();
@@ -187,38 +212,127 @@ describe('a body that does not come to its end', { timeout: 20_000 }, () => {
     expect(r.bytes).toBe(bytes);
     expect(r.error).toBeDefined();
     // Waited for: the server logs after cutting the connection, which the client may see first.
-    await vi.waitFor(() => expect(logged()[0]).toMatchObject({ outcome: 'stalled', bytes }));
+    await vi.waitFor(() => expect(logged()[0]).toMatchObject({ outcome: 'stalled', bytes }), SLOW);
     expect((await rawGet(s.port, url)).status).toBe(404);
   });
 
-  test('is cut off when Mattermost fails midway, logged as upstream_failed', async () => {
+  test('a body is cut off as stalled when the client stops reading while Mattermost keeps sending, and the URL is not given back', async () => {
     const s = await listen();
+    onFile = () => new Response(new ReadableStream({ pull: (c) => c.enqueue(new Uint8Array(64 * 1024)) }));
+    const url = s.url();
+    let leave!: () => void;
+    // The client leaves only after the log: a paused socket may never see the server cut the connection.
+    const got = rawGet(s.port, url, { unread: true, leaveOn: new Promise<void>((ok) => { leave = ok; }) });
+    try {
+      await vi.waitFor(() => expect(logged()[0]).toMatchObject({ outcome: 'stalled' }), SLOW);
+    } finally {
+      leave();
+    }
+    await got;
+    expect(logged()[0].bytes).toBeGreaterThan(0);
+    expect((await rawGet(s.port, url)).status).toBe(404);
+  });
+
+  test('a body that keeps moving is sent to its end however much longer than the idle limit it takes', async () => {
+    const s = await listen(1_000);
     let n = 0;
-    onFile = () => new Response(new ReadableStream({ pull: (c) => (n++ === 0 ? c.enqueue(Uint8Array.from([1, 2])) : c.error(new Error('reset'))) }), { headers: { 'content-length': '100' } });
+    onFile = () => new Response(new ReadableStream({
+      async pull(c) {
+        await new Promise((ok) => setTimeout(ok, 100));
+        if (n++ < 15) c.enqueue(new Uint8Array(10));
+        else c.close();
+      },
+    }));
+    const r = await rawGet(s.port, s.url());
+    expect(r).toMatchObject({ status: 200, bytes: 150 });
+    expect(r.error).toBeUndefined();
+    await vi.waitFor(() => expect(logged()[0]).toMatchObject({ outcome: 'ok', bytes: 150 }), SLOW);
+  });
+
+  test('a body is sent in chunks to its end when Mattermost gives no Content-Length', async () => {
+    const s = await listen(IDLE_UNREACHED);
+    let n = 0;
+    onFile = () => new Response(new ReadableStream({ pull: (c) => (n++ < 3 ? c.enqueue(new Uint8Array(1000)) : c.close()) }));
+    const r = await rawGet(s.port, s.url());
+    expect(r).toMatchObject({ status: 200, bytes: 3000 });
+    expect(r.error).toBeUndefined();
+    expect(r.headers).toMatchObject({ 'transfer-encoding': 'chunked' });
+    expect(r.headers).not.toHaveProperty('content-length');
+  });
+
+  test.each([
+    ['with a Content-Length', { 'content-length': '100' }],
+    ['without a Content-Length', {}],
+  ])('a body is cut off when Mattermost fails midway %s, logged as upstream_failed', async (_, headers) => {
+    const s = await listen(IDLE_UNREACHED);
+    let n = 0;
+    onFile = () => new Response(new ReadableStream({ pull: (c) => (n++ === 0 ? c.enqueue(Uint8Array.from([1, 2])) : c.error(new Error('reset'))) }), { headers });
     const url = s.url();
     const r = await rawGet(s.port, url);
     expect(r.error).toBeDefined();
-    await vi.waitFor(() => expect(logged()[0]).toMatchObject({ outcome: 'upstream_failed' }));
+    await vi.waitFor(() => expect(logged()[0]).toMatchObject({ outcome: 'upstream_failed' }), SLOW);
     expect((await rawGet(s.port, url)).status).toBe(404);
   });
 
   test('stops reading from Mattermost when the client leaves midway, logged as client_gone', async () => {
-    const s = await listen();
+    const s = await listen(IDLE_UNREACHED);
     const cancelled = vi.fn();
     onFile = () => new Response(new ReadableStream({ start: (c) => c.enqueue(Uint8Array.from([1, 2])), cancel: cancelled }), { headers: { 'content-length': '100' } });
     await rawGet(s.port, s.url(), { leaveAfterData: true });
-    await vi.waitFor(() => expect(logged()[0]).toMatchObject({ outcome: 'client_gone' }));
-    await vi.waitFor(() => expect(cancelled).toHaveBeenCalled());
+    await vi.waitFor(() => expect(logged()[0]).toMatchObject({ outcome: 'client_gone' }), SLOW);
+    await vi.waitFor(() => expect(cancelled).toHaveBeenCalled(), SLOW);
   });
 
-  test('gives the URL back when the client leaves before Mattermost answers, logged as client_gone', async () => {
+  test('gives the URL back when the client leaves before Mattermost answers, logged as client_gone and as mm_api_failed for the file', async () => {
     const s = await listen();
-    onFile = (req) => new Promise((_ok, fail) => req.signal.addEventListener('abort', () => fail(req.signal.reason)));
+    let asked!: () => void;
+    const asking = new Promise<void>((ok) => { asked = ok; });
+    onFile = (req) => {
+      asked();
+      return new Promise((_ok, fail) => req.signal.addEventListener('abort', () => fail(req.signal.reason)));
+    };
     const url = s.url();
-    await rawGet(s.port, url, { leaveAfterMs: 100 });
-    await vi.waitFor(() => expect(logged()[0]).toMatchObject({ outcome: 'client_gone', bytes: 0 }));
+    // Left once Mattermost is asked rather than after a fixed time: on a busy machine the time can run out before the request reaches the server.
+    await rawGet(s.port, url, { leaveOn: asking });
+    await vi.waitFor(() => expect(logged()[0]).toMatchObject({ outcome: 'client_gone', bytes: 0 }), SLOW);
+    expect(events('mm_api', 'mm_api_failed')).toEqual([expect.objectContaining({ event: 'mm_api_failed', mm_user_id: UID, path: `/files/${FILE}` })]);
     onFile = () => new Response(PDF);
     expect((await rawGet(s.port, url)).status).toBe(200);
+  });
+
+  test.each([[403, 403], [404, 410]])('a %i from Mattermost whose body stops midway is answered with %i at the request timeout, and the same URL can be used again', async (status, answered) => {
+    const s = await listen(IDLE_UNREACHED);
+    let asked!: () => void;
+    const asking = new Promise<void>((ok) => { asked = ok; });
+    onFile = (req) => {
+      asked();
+      return new Response(new ReadableStream({ start: (c) => req.signal.addEventListener('abort', () => c.error(req.signal.reason)) }), { status });
+    };
+    const url = s.url();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const got = rawGet(s.port, url);
+      await asking;
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect((await got).status).toBe(answered);
+    } finally {
+      vi.useRealTimers();
+    }
+    onFile = () => new Response(PDF);
+    expect((await rawGet(s.port, url)).status).toBe(200);
+  });
+
+  test('is refused with 429 without asking Mattermost while other users fill the overall concurrency limit, and the same URL can be used after', async () => {
+    const limiter = new Limiter({ perUserConcurrency: 4, globalConcurrency: 1, perUserPerMin: 120, globalPerMin: 600 }, Date.now);
+    const s = await listen(IDLE_UNREACHED, limiter);
+    const url = s.url();
+    const release = limiter.acquire('o'.repeat(26));
+    const r = await rawGet(s.port, url);
+    expect(r.status).toBe(429);
+    expect(r.headers).toMatchObject({ 'retry-after': '1' });
+    expect(fileCalls).toHaveLength(0);
+    release();
+    expect(await rawGet(s.port, url)).toMatchObject({ status: 200, bytes: PDF.length });
   });
 });
 
@@ -248,26 +362,60 @@ describe('prepare_download', () => {
     expect((await get(s, path)).status).toBe(200);
   });
 
+  test('explains 410 as curl -f hides its text: retry the same URL, then issue a new one, then check the Mattermost screen', async () => {
+    const { text } = await call(setup(), { file_id: FILE });
+    expect(text).toMatch(/410 means the file was deleted or cannot be read from storage[^;]*wait a moment and retry the same URL[^;]*still 410, issue a new URL; if the new URL also answers 410, ask the user[^;]*opens on the Mattermost screen;/);
+  });
+
+  test.each(['gone', 'statuses'] as const)('gives the same guidance on 410 in Japanese (%s)', (key) => {
+    expect(ja.download[key]).toMatch(/少し待ってから同じ URL で再試行し、それでも 410 なら[^。]*発行し直してください。発行し直した URL でも 410 なら、Mattermost の画面でファイルを開けるか、利用者に確かめてもらってください。/);
+  });
+
   const get = (s: ReturnType<typeof setup>, url: string) => s.req.get(url).buffer(true).parse((res, cb) => { res.on('data', () => {}); res.on('end', () => cb(null, null)); });
+
+  // The whole name, not a prefix of the line: something left at its end would pass unnoticed.
+  const suggested = (text: string) => text.match(/^Suggested file name: (.*) \(use this rather than/m)?.[1];
+
+  test('suggests a file name in time that grows with its length, however many dots and spaces it has', async () => {
+    const started = performance.now();
+    safeFileName('a' + '. '.repeat(100_000) + 'b', FILE);
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
 
   test.each([
     ['a name with path separators and a leading dot', '../../.ssh/authorized_keys', '_.._.ssh_authorized_keys'],
     ['a name with a leading dash', '-rf.pdf', 'rf.pdf'],
     ['a name with shell quotes and a dollar sign', "a'b\"c`d$e.pdf", 'a_b_c_d_e.pdf'],
+    ['a name with typographic quotes', 'a‘b’c‚d‛e“f”g„h.pdf', 'a_b_c_d_e_f_g_h.pdf'],
+    ['a leading dash behind a ZWNJ', '\u200C-rf.pdf', 'rf.pdf'],
+    ['a leading dot behind a ZWJ', '\u200D.bashrc', 'bashrc'],
     ['a name with control characters', 'a\nb\tc.pdf', 'a_b_c.pdf'],
     ['a name with a right-to-left override and a line separator', 'invoice\u202Efdp.exe\u2028x', 'invoice_fdp.exe_x'],
     ['a name with characters Windows refuses', 'a:b*c?d<e>f|g.pdf', 'a_b_c_d_e_f_g.pdf'],
-  ])('suggests a file name with %s made safe for a shell path', async (_, name, safe) => {
+    ['an emoji joined by a ZWJ, which is kept', '👨\u200D💻.png', '👨\u200D💻.png'],
+    ['a Persian word with a ZWNJ, which is kept', 'می\u200Cخواهم.txt', 'می\u200Cخواهم.txt'],
+    ['a zero-width space, a BOM and a tag character', 'a\u200Bb\uFEFFc\u{E0041}.txt', 'a_b_c_.txt'],
+    ['a name Windows reserves', 'con.txt', '_con.txt'],
+    ['a name Windows reserves before the first of two dots', 'NUL.tar.gz', '_NUL.tar.gz'],
+    ['a name Windows reserves with a superscript digit', 'COM¹.log', '_COM¹.log'],
+    ['a name Windows reserves and a trailing dot', 'AUX.', '_AUX'],
+    ['a name Windows reserves and a space before the extension', 'lpt9 .pdf', '_lpt9 .pdf'],
+    ['a name Windows reserves behind a dash and before a dot', '-con.txt.', '_con.txt'],
+    ['COM0, which Windows does not reserve', 'COM0.txt', 'COM0.txt'],
+    ['a longer word starting with a reserved name', 'console.txt', 'console.txt'],
+    ['trailing dots and spaces', 'a.pdf. .', 'a.pdf'],
+    ['a trailing full-width space, which is kept', '報告書\u3000', '報告書\u3000'],
+  ])('suggests a file name for %s', async (_, name, safe) => {
     const s = setup();
     info = { ...info, name };
     const r = await call(s, { file_id: FILE });
-    expect(r.text).toContain(`file name: ${safe}`);
+    expect(suggested(r.text)).toBe(safe);
   });
 
-  test('suggests the file_id as the name when nothing of the name is left', async () => {
+  test.each(['...', ' . ', '\u200D', '\u200C.\u200D'])('suggests the file_id as the name when nothing of the name %j is left', async (name) => {
     const s = setup();
-    info = { ...info, name: '...' };
-    expect((await call(s, { file_id: FILE })).text).toContain(`file name: ${FILE}`);
+    info = { ...info, name };
+    expect(suggested((await call(s, { file_id: FILE })).text)).toBe(FILE);
   });
 
   test('a file the user cannot see is refused without issuing a URL', async () => {
