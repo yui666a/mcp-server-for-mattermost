@@ -753,15 +753,19 @@ describe('get_post', () => {
     expect(out).toContain('\n(Message attachments were cut here. See the rest in the Mattermost UI.)\n');
   });
 
-  test('looks up exactly 1,000 users (the author and 999 reacting users) in one call to /users/ids', async () => {
-    // Run in ja: a reactions line in English is longer, and fewer than 1,000 users fit on it.
-    setLocale('ja');
-    const reactions = Array.from({ length: 999 }, (_, i) => ({ user_id: `r${String(i).padStart(4, '0')}`, emoji_name: `e${String(Math.floor(i / 10)).padStart(2, '0')}`.slice(-2), create_at: i }));
+  test('looks up exactly 1,000 users (2 authors and the 499 users reacting to each of their posts) in one call to /users/ids', async () => {
+    // Not one post with 999 reacting users: their names do not all fit on one reactions line.
+    const reactions = (from: number) => Array.from({ length: 499 }, (_, i) => ({ user_id: `r${from + i}`, emoji_name: `e${Math.floor(i / 10)}`, create_at: i }));
+    const root = post({ id: ROOT, user_id: 'a1', reply_count: 1, metadata: { reactions: reactions(0) } });
+    const reply = post({ id: REPLY, user_id: 'a2', root_id: ROOT, create_at: 1, metadata: { reactions: reactions(499) } });
     const asked: string[][] = [];
-    routes = { ...base, [`GET /posts/${ROOT}`]: () => post({ id: ROOT, metadata: { reactions } }),
-      'POST /users/ids': () => { const ids = bodies['/users/ids'] as string[]; asked.push(ids); return ids.map((x) => ({ id: x, username: `n${x}` })); } };
-    await setup()('get_post', { post: ROOT });
+    routes = { ...base, [`GET /posts/${ROOT}`]: () => root, [`GET /posts/${ROOT}/thread`]: () => ({ order: [ROOT, REPLY], posts: { [ROOT]: root, [REPLY]: reply } }),
+      'POST /users/ids': () => { const ids = bodies['/users/ids'] as string[]; asked.push(ids); return ids.map((x) => ({ id: x, username: x.startsWith('a') ? x : Number(x.slice(1)).toString(36) })); } };
+    const out = await setup()('read_thread', { post_id: ROOT });
     expect(asked.map((x) => x.length)).toEqual([1000]);
+    expect(new Set(asked[0]).size).toBe(1000);
+    expect(out).not.toContain('user_id: ');
+    expect(out).not.toContain('more emoji');
   });
 
   test('accepts a bare post_id', async () => {

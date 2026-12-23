@@ -116,7 +116,7 @@ describe('scheduled messages against the local Mattermost', () => {
     expect(row).toContain('status: posted');
     expect(row).toContain(`post_id: ${post.id}`);
     expect(row).toContain(`attachments: ${fileId}`);
-    expect(row).not.toContain('note');
+    expect(row).not.toMatch(/^note: /m);
   });
 
   test('a cancelled schedule is not posted', async () => {

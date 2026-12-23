@@ -703,6 +703,15 @@ describe('send_message with file_ids from prepare_upload', () => {
     expect(f.created).toHaveLength(0);
   });
 
+  test('the refusal of a file a schedule holds points to cancel_scheduled_message, and does not say the file is used elsewhere', async () => {
+    const f = fakeMm();
+    uploaded(f, [F1]);
+    holdBySchedule(f, [F1]);
+    const e = await f.send({ channel: 'team-a/dup', message: 'x', file_ids: [F1] }).then(() => undefined, (x: Error) => x);
+    expect(e?.message).toContain('cancel it with cancel_scheduled_message to use the file');
+    expect(e?.message).not.toContain('elsewhere');
+  });
+
   test('a file already recorded as posted that a schedule also holds is refused as already posted', async () => {
     const f = fakeMm();
     uploaded(f, [F1]);

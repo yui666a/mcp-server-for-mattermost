@@ -149,6 +149,30 @@ test('the CLI runs with DB_PATH as the only environment variable', () => {
   expect(bad.stderr.toString()).toContain('Usage');
 }, CHILD_TIMEOUT);
 
+test('the CLI writes the reason of invalidate-scheduled in LOCALE', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'admin-')), 'mcp.sqlite');
+  const db = openDb(path);
+  const id = new Store(db, randomBytes(32)).createScheduled({ mmUserId: 'u1', channelId: 'c'.repeat(26), message: 'm', scheduledAt: Date.now() + 3600_000 }, 1000)!;
+  db.close();
+  execFileSync(process.execPath, ['src/admin.ts', 'invalidate-scheduled'], { env: { DB_PATH: path, LOCALE: 'ja', PATH: process.env.PATH ?? '' } });
+  const after = openDb(path);
+  expect(after.prepare('SELECT error FROM scheduled_posts WHERE id = ?').get(id)).toEqual({ error: 'サーバーを復元したため無効にしました。予約を入れ直してください。' });
+  after.close();
+}, CHILD_TIMEOUT);
+
+test('the CLI refuses an unknown LOCALE, leaving the schedules as they are', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'admin-')), 'mcp.sqlite');
+  const db = openDb(path);
+  const id = new Store(db, randomBytes(32)).createScheduled({ mmUserId: 'u1', channelId: 'c'.repeat(26), message: 'm', scheduledAt: Date.now() + 3600_000 }, 1000)!;
+  db.close();
+  const r = spawnSync(process.execPath, ['src/admin.ts', 'invalidate-scheduled'], { env: { DB_PATH: path, LOCALE: 'xx', PATH: process.env.PATH ?? '' } });
+  expect(r.status).toBe(1);
+  expect(r.stderr.toString()).toContain('LOCALE must be en or ja');
+  const after = openDb(path);
+  expect(after.prepare('SELECT status FROM scheduled_posts WHERE id = ?').get(id)).toEqual({ status: 'pending' });
+  after.close();
+}, CHILD_TIMEOUT);
+
 test('a missing DB file is an error and is not created', () => {
   const path = join(mkdtempSync(join(tmpdir(), 'admin-')), 'missing.sqlite');
   const r = spawnSync(process.execPath, ['src/admin.ts', 'purge-credentials'], { env: { DB_PATH: path, PATH: process.env.PATH ?? '' } });
