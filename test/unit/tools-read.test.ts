@@ -1474,7 +1474,7 @@ describe('get_unreads', () => {
 
     test('a later page with nothing, as when the thread paged from is deleted, says the threads were not all taken, against the largest total', async () => {
       const out = await run([span(0, 50), 60], [[], 59]);
-      expect(out).toContain('Could not fetch all unread threads of team-a against total_unread_threads: 60.');
+      expect(out).toContain('Could not fetch all unread threads of team-a against total_unread_threads: 60. If, for example, threads were deleted or updated in between, call again to fetch them again.');
       // The last total alone would match the 50 taken here: the deleted thread no longer counts.
       expect(await run([span(0, 50), 51], [[], 50])).toContain(SHORT);
     });

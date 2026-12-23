@@ -199,7 +199,7 @@ export async function markAsRead(mm: Mm, uid: string, args: Args): Promise<CallT
         const clearing = (ts: number, read: string) => put(ts).catch((e) => {
           if (!itemError(e)) throw new Interrupted(`- ${label}: ${msg().markRead.mentionInterrupted(read, mayHaveRun(e))}${retry}`, true, e);
           const why = failureText(e).trimEnd();
-          // Not only the sentence end of LOCALE: Mattermost words its message in the user's language.
+          // Not only the sentence end of LOCALE: Mattermost words its message in the default language of its server.
           return `${msg().markRead.mentionNotCleared(why)}${/[.。!?！？]$/.test(why) ? '' : msg().markRead.sentenceEnd}${retry}`;
         });
         // Not writing the read post's own time: Mattermost counts unread replies after the position but mentions from it, so a mention on that post would stay.

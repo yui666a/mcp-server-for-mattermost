@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { setLocale } from '../../src/i18n/index.ts';
 import { makeApp } from './helpers.ts';
 
 type Route = (req: Request) => unknown;
@@ -15,7 +16,10 @@ beforeEach(() => {
   urls = [];
   marked = [];
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  setLocale('en');
+});
 
 function setup() {
   const ctx = makeApp({}, async (input, init) => {
@@ -455,18 +459,21 @@ describe('mark_as_read for threads', () => {
   });
 
   test.each([
-    ['権限がありません。', '権限がありません。'],
-    ['権限がありません！', '権限がありません！'],
-    ['Really?', 'Really?'],
-    ['You do not have permission. ', 'You do not have permission.'],
-    ['No permission', 'No permission.'],
-  ])('ends the reason clearing the mention failed ("%s") as one sentence, whatever language Mattermost answers in', async (message, sentence) => {
+    ['en', '権限がありません。', '権限がありません。 Running this thread again'],
+    ['en', '権限がありません！', '権限がありません！ Running this thread again'],
+    ['en', 'Really?', 'Really? Running this thread again'],
+    ['en', 'You do not have permission. ', 'You do not have permission. Running this thread again'],
+    ['en', 'No permission', 'No permission. Running this thread again'],
+    ['ja', 'You do not have permission.', 'You do not have permission.このスレッドを同じ last_post_id'],
+    ['ja', 'No permission', 'No permission。このスレッドを同じ last_post_id'],
+  ] as const)('under %s, ends the reason clearing the mention failed ("%s") as one sentence, whatever language Mattermost answers in', async (locale, message, sentences) => {
+    setLocale(locale);
     routes = threads({
       [`PUT /users/u1/teams/${TEAM}/threads/${ROOT}/read/1006`]: () => read({ unread_mentions: 1 }),
       [`PUT /users/u1/teams/${TEAM}/threads/${ROOT}/read/1007`]: () => Response.json({ id: 'x', message, status_code: 403 }, { status: 403 }),
     });
     const r = await setup().call({ threads: [{ post_id: ROOT, last_post_id: id(5) }] });
-    expect(r.text).toContain(`could not be cleared. Mattermost returned an error (403): ${sentence} Running this thread again with`);
+    expect(r.text).toContain(sentences);
   });
 
   test('reports a thread already read past the position as read when clearing its mention fails', async () => {
