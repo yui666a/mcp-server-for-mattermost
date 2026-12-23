@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { setTimeZone } from '../../src/zone.ts';
-import { decodeCursor, encodeCursor, fileLine, formatPost, formatTime, indented, InputError, localTime, oneLine, postTruncated, postUserIds, truncate, unformat } from '../../src/mcp/format.ts';
+import { decodeCursor, encodeCursor, fileLine, formatPost, formatTime, indented, InputError, localTime, oneLine, postTruncated, postUserIds, truncate, unformat, visibleText } from '../../src/mcp/format.ts';
 
 test('truncation keeps grapheme clusters', () => {
   const s = '👨‍👩‍👧'.repeat(4001); const r = truncate(s);
@@ -414,5 +414,110 @@ describe('unformat', () => {
     expect(unformat(long)).toBe(`a${' '.repeat(200_000)}b`);
     // Not a tight limit: the quadratic regex took over ten seconds here, so a loaded machine still tells them apart.
     expect(performance.now() - started).toBeLessThan(1000);
+  });
+});
+
+describe('visibleText', () => {
+  const ENGLAND = '\u{1f3f4}\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}';
+  const SCOTLAND = '\u{1f3f4}\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}';
+  const WALES = '\u{1f3f4}\u{e0067}\u{e0062}\u{e0077}\u{e006c}\u{e0073}\u{e007f}';
+
+  test.each([
+    ['tag characters', 'a\u{e0041}\u{e0001}\u{e007f}b', 'ab'],
+    ['unassigned code points of the same plane', 'a\u{e0000}\u{e01f0}b', 'ab'],
+    ['variation selectors', 'a\ufe00\ufe0f\u{e0100}\u{e01ef}b', 'ab'],
+    ['the variation selector of a kanji', '辻\u{e0100}さん', '辻さん'],
+    ['zero-width space, word joiner, BOM and soft hyphen', 'a\u200b\u2060\ufeff\u00adb', 'ab'],
+    ['invisible operators', 'a\u2061\u2062\u2063\u2064b', 'ab'],
+    ['direction controls', 'a\u200e\u200f\u061c\u202a\u202e\u202c\u2066\u2069b', 'ab'],
+    ['control characters', 'a\0\x07\x1b\x1f\x7f\x9fb', 'ab'],
+    ['annotation characters', 'a\ufff9\ufffa\ufffbb', 'ab'],
+    ['hieroglyph format controls and the null notehead', 'a\u{13430}\u{1343f}\u{1d159}b', 'ab'],
+    ['a combining grapheme joiner', 'a\u034fb', 'ab'],
+  ])('leaves out %s', (_, s, shown) => {
+    expect(visibleText(s)).toBe(shown);
+  });
+
+  test.each([
+    ['the flags of England, Scotland and Wales', `${ENGLAND}${SCOTLAND}${WALES}`],
+    ['an emoji with a presentation selector', '\u2764\ufe0f \u2764\ufe0e'],
+    ['a keycap', '1\ufe0f\u20e3 #\ufe0f\u20e3'],
+    ['emoji joined into one', '\u{1f468}\u200d\u{1f469}\u200d\u{1f467}'],
+    ['a joined emoji with a skin tone', '\u{1f469}\u{1f3fd}\u200d\u{1f4bb}'],
+    ['a joined emoji with a presentation selector', '\u{1f3f3}\ufe0f\u200d\u{1f308}'],
+    ['a Persian word with a ZWNJ', 'می\u200cخواهم'],
+    ['a Persian suffix after a Latin word, a digit and a bracket', 'PDF\u200cها ۱۲\u200cساله »\u200cها'],
+    ['Hindi and Sinhala with a ZWJ', 'क्\u200dष ක්\u200dෂ'],
+    ['Mongolian with its own selectors and vowel separator', 'ᠠ\u180b ᠠ\u180eᠠ'],
+    ['ordinary text with tabs and line feeds', 'a\tb\n\n漢字 かな é 한국어 العربية'],
+  ])('keeps %s', (_, s) => {
+    expect(visibleText(s)).toBe(s);
+  });
+
+  test.each([
+    ['joiners alternating with marks that are left out', `a${'\ufe00\u200d\u{e0100}\u200c\u034f\u200d\u180b\u200c'.repeat(9)}b`, 'ab'],
+    ['a second joiner in a row', 'می\u200c\u200c\u200dخ', 'می\u200cخ'],
+    ['a second presentation selector in a row', '\u2764\ufe0f\ufe0e\ufe0f', '\u2764\ufe0f'],
+    ['a joiner after a Latin letter, kana, a long vowel mark and a combining accent', 'a\u200db あ\u200c ー\u200d e\u0301\u200cx', 'ab あ ー e\u0301x'],
+    ['a joiner after an emoji and before a letter', '\u2764\ufe0f\u200da', '\u2764\ufe0fa'],
+    ['a presentation selector after a digit without a keycap', '1\ufe0f2', '12'],
+    ['a flag cut short', `${ENGLAND.slice(0, -2)}x`, '\u{1f3f4}x'],
+    ['the tags of a flag no emoji has', '\u{1f3f4}\u{e0075}\u{e0073}\u{e0063}\u{e0061}\u{e007f}', '\u{1f3f4}'],
+    ['the tags of a flag after another character', `a${ENGLAND.slice(2)}`, 'a'],
+    ['a Mongolian selector after a Latin letter', 'a\u180b', 'a'],
+  ])('leaves out %s', (_, s, shown) => {
+    expect(visibleText(s)).toBe(shown);
+  });
+
+  test.each([
+    ['Arabic', 'ه'], ['Syriac', 'ܒ'], ['Nko', 'ߒ'], ['Mongolian', 'ᠠ'], ['Devanagari', 'क्'], ['Bengali', 'ক্'], ['Gurmukhi', 'ਕ੍'], ['Gujarati', 'ક્'],
+    ['Oriya', 'କ୍'], ['Tamil', 'க்'], ['Telugu', 'క్'], ['Kannada', 'ಕ್'], ['Malayalam', 'ക്'], ['Sinhala', 'ක්'], ['Khmer', 'ក'], ['Myanmar', 'က'],
+  ])('keeps one ZWJ or ZWNJ after %s', (_, s) => {
+    expect(visibleText(`${s}\u200d ${s}\u200c\u200d`)).toBe(`${s}\u200d ${s}\u200c`);
+  });
+
+  test('replaces half of a surrogate pair', () => {
+    expect(visibleText('\ud83d\u200b\ude00 \u{1f600}')).toBe('\ufffd\ufffd \u{1f600}');
+  });
+
+  test('turns every kind of line break into one line feed', () => {
+    expect(visibleText('a\r\nb\rc\nd\ve\ff\x1cg\x1dh\x1ei\u0085j\u2028k\u2029l')).toBe('a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl');
+  });
+
+  test('turns a Hangul filler into a space', () => {
+    expect(visibleText('가\u3164나\uffa0다')).toBe('가 나 다');
+  });
+
+  test('gives the same text when applied again', () => {
+    const PARTS = ['a', '1', 'ー', 'م', '्', 'ᠠ', '\u0301', '»', '\n', '\r', '\x1c', '\u{1f3f4}', '\u2764', '\u{1f3fd}', '\u20e3',
+      '\ufe0e', '\ufe0f', '\ufe00', '\u200b', '\u200c', '\u200d', '\u034f', '\u180b', '\u{e0100}', '\u{e0067}', '\u{e007f}', '\u3164', '\ud83c', '\udff4', '\udb40', '\udc41',
+      '\u2764\ufe0f', '\u200d\u2764', '1\ufe0f\u20e3', ENGLAND, ENGLAND.slice(2)];
+    const changed = PARTS.flatMap((a) => PARTS.flatMap((b) => PARTS.map((c) => a + b + c))).filter((s) => visibleText(visibleText(s)) !== visibleText(s));
+    expect(changed).toEqual([]);
+  });
+
+  test.each(['\u{e0041}', 'م\u200c', '\ufe00\u200d', '\u2764\ufe0f\u200d', '\r'])('takes time that grows with the length for a long run of %j', (part) => {
+    const s = part.repeat(200_000);
+    const started = performance.now();
+    visibleText(s);
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+});
+
+describe('characters that are not displayed, in the parts of an output', () => {
+  test('do not count towards the length a text is cut at', () => {
+    expect(truncate('\u200b'.repeat(10) + 'abc', 3)).toEqual({ text: 'abc', truncated: false });
+    expect(truncate('\u200b'.repeat(10) + 'abcd', 3)).toEqual({ text: 'abc', truncated: true });
+  });
+
+  test('are left out of a value put on one line', () => {
+    expect(oneLine('a\u200b\r\nb\u{e0041}')).toBe('a b');
+  });
+
+  test('do not make an attachment item of their own', () => {
+    const p = { id: 'p1', user_id: 'u1', channel_id: 'c1', root_id: '', message: 'm', create_at: 0, props: { attachments: [{ title: '\u200b', text: 'body' }] } };
+    const out = formatPost(p, { baseUrl: 'https://x', teamName: 't', usernames: new Map() });
+    expect(out).toContain('body');
+    expect(out).not.toMatch(/title/i);
   });
 });

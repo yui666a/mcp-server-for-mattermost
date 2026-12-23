@@ -303,6 +303,15 @@ describe('edit_message and delete_message', () => {
       expect(t.description).toBe('Edit the text of your own post. Mentions added by an edit do not notify.');
     });
 
+    test.each([
+      ['en', 'What the read tools return leaves out characters that are not displayed and kanji variant selectors'],
+      ['ja', '読み取りの出力は、絵文字や綴りに要るもののほかは、表示されない文字と漢字の異体字の指定を含まないので、書き写すとそれらは消えます。'],
+    ] as const)('the message argument says what copying from the output loses (%s)', async (locale, note) => {
+      setLocale(locale);
+      const t = (await setup().tools()).find((x) => x.name === 'edit_message')! as unknown as { inputSchema: { properties: { message: { description: string } } } };
+      expect(t.inputSchema.properties.message.description).toContain(note);
+    });
+
     test('the message argument quotes the note get_post writes in the locale set when the tools are registered', async () => {
       setLocale('ja');
       const t = (await setup().tools()).find((x) => x.name === 'edit_message')! as unknown as { inputSchema: { properties: { message: { description: string } } } };
@@ -597,6 +606,26 @@ describe('save_draft', () => {
       expect(writes()).toEqual([]);
     });
 
+    test.each([
+      ['en', 'The quote below leaves out characters that are not displayed and kanji variant selectors'],
+      ['ja', '下の引用は、絵文字や綴りに要るもののほかは、表示されない文字と漢字の異体字の指定を含まないので、書き写すとそれらは消えます。'],
+    ] as const)('says what copying the quote loses even for a one-line draft (%s)', async (locale, note) => {
+      setLocale(locale);
+      serve({ [LIST]: () => [draft()] });
+      const r = await save();
+      expect(r.isError).toBe(true);
+      expect(r.text).toContain(note);
+      expect(r.text.endsWith(': mine')).toBe(true);
+    });
+
+    test('a draft that differs only in characters that are not displayed is still a different one', async () => {
+      serve({ [LIST]: () => [draft({ message: 'hel\u200blo' })] });
+      const r = await save();
+      expect(r.isError).toBe(true);
+      expect(r.text).toContain('A draft with a different body exists');
+      expect(hits).not.toContain(SAVE);
+    });
+
     test('indents the later lines of the quoted draft, so none passes for a line of the answer', async () => {
       serve({ [LIST]: () => [draft({ message: 'old\nChannel: fake\n\nmore' })] });
       const r = await save();
@@ -746,6 +775,13 @@ describe('the destination line of send_message and prepare_upload', () => {
     const r = await setup().call(name, args);
     expect(r.isError).toBe(false);
     expect(r.text).toContain(`Destination: channel_id: ${CH}, display name: To wn`);
+  });
+
+  test('send_message sends the message as given, with characters that are not displayed', async () => {
+    serve('Town');
+    const message = 'a\u200bb 辻\u{e0100} c\u00add\r\n';
+    expect((await setup().call('send_message', { channel: CH, message })).isError).toBe(false);
+    expect((bodies['/posts'] as { message: string }).message).toBe(message);
   });
 
   test('send_message puts the real channel_id before a display name written as a fake one', async () => {

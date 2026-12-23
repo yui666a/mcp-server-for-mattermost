@@ -1,8 +1,11 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { z } from 'zod';
+import { InputError } from '../../src/mcp/format.ts';
 import { buildServer } from '../../src/mcp/server.ts';
+import { guarded, text, type ToolContext } from '../../src/mcp/tool.ts';
 import { makeApp } from './helpers.ts';
 
 let out: string[];
@@ -61,4 +64,23 @@ test.each([
   const { MmError } = await import('../../src/mattermost/client.ts');
   const { failureText } = await import('../../src/mcp/tool.ts');
   expect(failureText(new MmError(403, 'x', message))).toBe(text);
+});
+
+describe('the result of a guarded tool', () => {
+  const run = (fn: () => Promise<CallToolResult>) => guarded({ mmUserId: 'u1' } as ToolContext, 'x', fn)();
+
+  test('leaves out characters that are not displayed from a text', async () => {
+    expect(await run(async () => text('a\u{e0041}\u200bb'))).toEqual({ content: [{ type: 'text', text: 'ab' }] });
+  });
+
+  test('leaves them out of every text content and keeps an image as it is', async () => {
+    const image = { type: 'image' as const, data: 'AAAA', mimeType: 'image/png' };
+    expect(await run(async () => ({ content: [{ type: 'text', text: 'a\ufeff' }, image, { type: 'text', text: '\u{e0100}b' }] })))
+      .toEqual({ content: [{ type: 'text', text: 'a' }, image, { type: 'text', text: 'b' }] });
+  });
+
+  test('leaves them out of an error result, returned or thrown', async () => {
+    expect(await run(async () => text('no\u200b', true))).toEqual({ content: [{ type: 'text', text: 'no' }], isError: true });
+    expect(await run(async () => { throw new InputError('no\u{e0041}'); })).toEqual({ content: [{ type: 'text', text: 'no' }], isError: true });
+  });
 });

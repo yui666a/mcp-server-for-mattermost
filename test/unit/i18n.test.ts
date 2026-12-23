@@ -86,3 +86,8 @@ test.each([
   expect(say(1)).toBe(one);
   expect(say(2)).toBe(two);
 });
+
+test('the description of update_scheduled_message says what copying from the output loses', () => {
+  expect(en.descriptions.updateScheduled).toContain('What the read tools return leaves out characters that are not displayed and kanji variant selectors');
+  expect(ja.descriptions.updateScheduled).toContain('読み取りの出力は、絵文字や綴りに要るもののほかは、表示されない文字と漢字の異体字の指定を含まないので、書き写すとそれらは消えます。');
+});

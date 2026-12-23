@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { setLocale } from '../../src/i18n/index.ts';
+import { msg, setLocale } from '../../src/i18n/index.ts';
 import { bodyCutNote } from '../../src/mcp/format.ts';
 import { splitWords } from '../../src/mcp/tools-read.ts';
 import { setTimeZone } from '../../src/zone.ts';
@@ -341,8 +341,8 @@ describe('search_posts in: filters', () => {
     ['x in:@bob \u200b ，carol', '"，carol"', true],
     ['x in:\u200c~@bob ,carol', '",carol"', false],
     ['x in:~\u200d\u200e@bob ,carol', '",carol"', false],
-    ['x in:@bob \u2060，carol', '"\u2060，carol"', true],
-    ['x in:@bob \ufeff，carol', '"\ufeff，carol"', true],
+    ['x in:@bob \u2060，carol', '"，carol"', true],
+    ['x in:@bob \ufeff，carol', '"，carol"', true],
   ])('a format character after ~ or before the next word does not hide a misplaced comma in %j', async (terms, word, fullWidth) => {
     routes = base();
     const out = await setup()('search_posts', { terms }, true);
@@ -1026,6 +1026,13 @@ describe('get_channel', () => {
     expect(line.indexOf(`channel_id: ${C}`)).toBeLessThan(line.indexOf('channel_id: fake'));
     routes = { ...base(), [`GET /channels/${C}`]: () => ({ id: C, name: 'town', display_name: '', team_id: T, type: 'O' }) };
     expect(await setup()('get_channel', { channel: C })).toContain(`Channel: channel_id: ${C}, name: town, display name: town\n`);
+  });
+
+  test('leaves out characters that are not displayed from the header, and shows the name for a display name with nothing else', async () => {
+    routes = { ...base(), [`GET /channels/${C}`]: () => ({ id: C, name: 'town', display_name: '\u200b\u2060', team_id: T, type: 'O', header: 'a\u{e0041}\u200bb' }) };
+    const out = await setup()('get_channel', { channel: C });
+    expect(out).toContain(`Channel: channel_id: ${C}, name: town, display name: town\n`);
+    expect(out).toContain('\nHeader: ab\n');
   });
 
   test('indents the continuation lines of a multi-line purpose and header by 4, and keeps the display name on one line', async () => {
@@ -2239,6 +2246,30 @@ describe('get_file', () => {
       routes = { [INFO]: textInfo('a.txt', 0) };
       expect(await setup()('get_file', { file_id: F })).toContain('The file is empty');
       expect(hits).toEqual([INFO]);
+    });
+
+    test('says nothing can be displayed for a file holding only characters that are not displayed', async () => {
+      const t = '\u200b\u{e0041}'.repeat(3);
+      routes = { [INFO]: textInfo('a.txt', Buffer.byteLength(t)), [FILE]: body(Buffer.from(t)) };
+      const out = await setup()('get_file', { file_id: F });
+      expect(out).toContain('The part of the file that was read has no characters that can be displayed.');
+      expect(out).not.toContain('The file is empty');
+      expect(last.content).toHaveLength(1);
+    });
+
+    test('also says an incomplete character at the end was removed when nothing else can be displayed', async () => {
+      const b = Uint8Array.from([0xe2, 0x80, 0x8b, 0xe3, 0x81]);
+      routes = { [INFO]: textInfo('a.txt', b.length), [FILE]: body(b) };
+      const out = await setup()('get_file', { file_id: F });
+      expect(out).toContain('has no characters that can be displayed.');
+      expect(out).toContain(msg().read.fileTailCut);
+    });
+
+    test('leaves out characters that are not displayed from the content, and gives line breaks as line feeds', async () => {
+      const t = 'a\u200bb\r\nc\x1cd\u{e0041}';
+      routes = { [INFO]: textInfo('a.txt', Buffer.byteLength(t)), [FILE]: body(Buffer.from(t)) };
+      await setup()('get_file', { file_id: F });
+      expect(content()).toBe('ab\nc\nd');
     });
 
     const SJIS = Uint8Array.from([0x95, 0x69, 0x96, 0xbc, 0x2c, 0x90, 0x94, 0x0a, 0x82, 0xe8, 0x82, 0xf1, 0x82, 0xb2, 0x2c, 0x33, 0x0a]);

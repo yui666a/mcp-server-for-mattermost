@@ -390,12 +390,15 @@ describe('prepare_download', () => {
     ['a leading dash behind a ZWNJ', '\u200C-rf.pdf', 'rf.pdf'],
     ['a leading dot behind a ZWJ', '\u200D.bashrc', 'bashrc'],
     ['a name with control characters', 'a\nb\tc.pdf', 'a_b_c.pdf'],
-    ['a name with a right-to-left override and a line separator', 'invoice\u202Efdp.exe\u2028x', 'invoice_fdp.exe_x'],
+    ['a name with a right-to-left override and a line separator', 'invoice\u202Efdp.exe\u2028x', 'invoicefdp.exe_x'],
     ['a name with characters Windows refuses', 'a:b*c?d<e>f|g.pdf', 'a_b_c_d_e_f_g.pdf'],
     ['an emoji joined by a ZWJ, which is kept', '👨\u200D💻.png', '👨\u200D💻.png'],
     ['a Persian word with a ZWNJ, which is kept', 'می\u200Cخواهم.txt', 'می\u200Cخواهم.txt'],
-    ['a zero-width space, a BOM and a tag character', 'a\u200Bb\uFEFFc\u{E0041}.txt', 'a_b_c_.txt'],
+    ['a zero-width space, a BOM and a tag character', 'a\u200Bb\uFEFFc\u{E0041}.txt', 'abc.txt'],
+    ['a leading dot behind a variation selector', '\ufe00.bashrc', 'bashrc'],
+    ['a leading dash behind a zero-width space', '\u200b-rf.pdf', 'rf.pdf'],
     ['a name Windows reserves', 'con.txt', '_con.txt'],
+    ['a name Windows reserves with a variation selector in it', 'co\ufe00n\ufe00.txt', '_con.txt'],
     ['a name Windows reserves before the first of two dots', 'NUL.tar.gz', '_NUL.tar.gz'],
     ['a name Windows reserves with a superscript digit', 'COM¹.log', '_COM1.log'],
     ['a name Windows reserves and a trailing dot', 'AUX.', '_AUX'],
@@ -412,7 +415,7 @@ describe('prepare_download', () => {
     expect(suggested(r.text)).toBe(safe);
   });
 
-  test.each(['...', ' . ', '\u200D', '\u200C.\u200D'])('suggests the file_id as the name when nothing of the name %j is left', async (name) => {
+  test.each(['...', ' . ', '\u200D', '\u200C.\u200D', '\ufe00\u200b'])('suggests the file_id as the name when nothing of the name %j is left', async (name) => {
     const s = setup();
     info = { ...info, name };
     expect(suggested((await call(s, { file_id: FILE })).text)).toBe(FILE);
