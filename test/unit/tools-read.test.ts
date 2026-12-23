@@ -1958,6 +1958,21 @@ describe('get_mentions', () => {
       expect(cursorIn(out)).toBeUndefined();
     });
 
+    test('when the 100 hits stop within the day of the oldest read position, goes on to the rest of that day, so every unread mention comes out once', async () => {
+      add(21, 60);
+      add(22, 60);
+      routes = unreadBase('disabled', [member(C, at(21, 0) - 1, 120)]);
+      const call = setup();
+      const seen: string[] = [];
+      let out = await call('get_mentions', { unread_only: true, limit: 50 });
+      seen.push(...ids(out));
+      for (let page = 0; cursorIn(out) && page < 10; page++) {
+        out = await call('get_mentions', { cursor: cursorIn(out) });
+        seen.push(...ids(out));
+      }
+      expect(seen).toEqual(mentions());
+    });
+
     test('the cursor keeps unread_only, and a cursor without it ignores the argument', async () => {
       for (let i = 0; i < 5; i++) put({ create_at: at(22, i) });
       put({ create_at: at(21, 0) });

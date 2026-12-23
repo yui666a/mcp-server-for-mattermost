@@ -1185,7 +1185,7 @@ export function registerReadTools(server: McpServer, ctx: ToolContext): void {
         const offset = before ? dayStartOffsetMinutes(before) : offsetMinutesAt(Date.now());
         let after = '';
         if (floorDay) {
-          // Not always the day before the floor's: at the offset sent for before:, the floor's day can start after the floor.
+          // Not always the day before the floor's: at the one offset sent, the floor's day can start after the floor.
           const startsLate = Date.parse(floorDay) - offset * 60_000 > floor;
           after = ` after:${prevDay(startsLate ? prevDay(floorDay) : floorDay)}`;
         }
