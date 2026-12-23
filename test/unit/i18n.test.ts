@@ -44,7 +44,7 @@ describe('sentences joined with no separator', () => {
 
   test('in English, only the ones that follow another sentence or word start with a space, in every form', () => {
     expect(keysOf(en, (t) => t.startsWith(' '))).toEqual([...JOINED, ...AFTER_A_WORD].sort());
-    expect(keysOf(en, (t) => !t.startsWith(' ')).filter((k) => JOINED.includes(k))).toEqual([]);
+    expect(keysOf(en, (t) => !t.startsWith(' ')).filter((k) => [...JOINED, ...AFTER_A_WORD].includes(k))).toEqual([]);
   });
 
   test('in English, none ends with a space, except a label its value follows', () => {

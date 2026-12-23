@@ -1,4 +1,4 @@
-// Not joined with a space by the callers: Japanese puts none between sentences. So an English text that follows another sentence or word with no separator starts with a space, and its Japanese one does not.
+// Not joined with a space by the callers: Japanese puts none between sentences. So an English text that follows another sentence or word with no separator starts with a space; a Japanese sentence does not (a Japanese text after a name still may, as threads.withDirect does).
 const retry = " If you should be a member, this may be a temporary Mattermost failure. Wait a moment and retry.";
 const askAdmin = " If it persists, you may have been removed from the channel, or the read permission may have been removed in the server's permission settings; ask an administrator to check.";
 const joinCheckFailed = 'Could not check whether you have joined this channel (you have not joined, or Mattermost had a temporary failure).';
