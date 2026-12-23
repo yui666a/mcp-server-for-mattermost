@@ -6,7 +6,7 @@ import { MAX_OPEN_DOWNLOAD_URLS } from '../store.ts';
 import { dayStartOffsetMinutes, offsetMinutesAt, timeZone, zonedDay } from '../zone.ts';
 import { msg } from '../i18n/index.ts';
 import { idArg } from './args.ts';
-import { bodyCutNote, BODY_MAX_CHARS, decodeCursor, encodeCursor, fileLine, formatPost, formatTime, graphemeCount, indented, InputError, localTime, oneLine, postTruncated, postUserIds, truncate, unformat, type MmFileInfo, type MmPost } from './format.ts';
+import { bodyCutNote, BODY_MAX_CHARS, decodeCursor, encodeCursor, fileLine, formatPost, formatTime, graphemeCount, indented, InputError, localTime, oneLine, postTruncated, postUserIds, truncate, unformat, visibleText, type MmFileInfo, type MmPost } from './format.ts';
 import { pageCursor, paginate } from './paging.ts';
 import { mentionsMe, mentionTerms, type MentionUser } from './mentions.ts';
 import { parsePostRef } from './permalink.ts';
@@ -149,6 +149,7 @@ async function fileText(mm: ReadMm, uid: string, fileId: string, f: MmFileInfo, 
   if (!t) return `${about}\n${msg().read.fileNotText}`;
   if (!t.text) return `${about}\n${t.cutTail ? msg().read.fileTailOnly : msg().read.fileEmpty}`;
   const { text: shown, truncated } = truncate(t.text, TEXT_MAX_CHARS);
+  if (!shown) return [about, msg().read.fileNothingVisible, ...(t.cutTail ? [msg().read.fileTailCut] : [])].join('\n');
   const head = [about, msg().read.fileEncoding(t.encoding)];
   if (t.guessed) head.push(msg().read.fileEncodingGuessed);
   if (t.cutTail) head.push(msg().read.fileTailCut);
@@ -895,7 +896,7 @@ export function registerReadTools(server: McpServer, ctx: ToolContext): void {
         '',
         msg().download.curl(`${ctx.cfg.publicUrl}/mcp/download/${token}`),
         '',
-        msg().download.name(safeFileName(f.name, file_id)),
+        msg().download.name(safeFileName(visibleText(f.name), file_id)),
         msg().download.statuses,
       ].join('\n');
     // Not read-only though nothing changes in Mattermost: the URL lets anyone who sees it take the file, so a client should ask first, as for prepare_upload.

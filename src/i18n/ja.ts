@@ -106,6 +106,7 @@ export const ja: Messages = {
     fileAbac: 'Mattermost のアクセス制御の方針（ABAC）により、このファイルを見られません',
     fileForbidden: 'このファイルを見る権限がありません（参加していない非公開チャンネルのファイルなど）。',
     fileEmpty: '中身は空です。',
+    fileNothingVisible: 'ファイルの読んだ範囲に、表示できる文字がありません。',
     fileFetch500: '中身を取得できませんでした（HTTP 500）。保存先にファイルの実体が無いか、保存先の一時的な障害です。',
     filePluginDownload: 'Mattermost が中身のダウンロードを拒否しました（プラグインによる制限）。',
     fileFetch404: '中身を取得できませんでした（HTTP 404）。保存先にファイルの実体が無いか、保存先から読めません。',

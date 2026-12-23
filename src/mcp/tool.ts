@@ -4,7 +4,7 @@ import { log } from '../log.ts';
 import { MmError, RateLimited, Reauthorize, UpstreamUnavailable, type MmClient } from '../mattermost/client.ts';
 import type { Store } from '../store.ts';
 import { msg } from '../i18n/index.ts';
-import { InputError } from './format.ts';
+import { InputError, visibleText } from './format.ts';
 
 // Apart from server.ts: the tool modules (and post.ts and upload.ts) use these, and server.ts imports every tool module to register it.
 export type ToolContext = { mm: MmClient; mmUserId: string; cfg: Config; store: Store };
@@ -31,6 +31,10 @@ export function failure(e: unknown): { outcome: string; result: CallToolResult }
   return { outcome, result: text(t, true) };
 }
 
+const displayed = (r: CallToolResult): CallToolResult =>
+  ({ ...r, content: r.content.map((c) => (c.type === 'text' ? { ...c, text: visibleText(c.text) } : c)) });
+
+// Not left to each tool to call displayed: some build their content without text().
 export function guarded<A extends unknown[]>(ctx: ToolContext, tool: string, fn: (...args: A) => Promise<CallToolResult>) {
   return async (...args: A): Promise<CallToolResult> => {
     const started = Date.now();
@@ -38,11 +42,11 @@ export function guarded<A extends unknown[]>(ctx: ToolContext, tool: string, fn:
     try {
       const r = await fn(...args);
       if (r.isError) outcome = 'tool_error';
-      return r;
+      return displayed(r);
     } catch (e) {
       const f = failure(e);
       outcome = f.outcome;
-      return f.result;
+      return displayed(f.result);
     } finally {
       log('tool_call', { mm_user_id: ctx.mmUserId, tool, outcome, ms: Date.now() - started });
     }

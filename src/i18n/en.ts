@@ -111,6 +111,7 @@ export const en = {
     fileAbac: "You cannot view this file because of Mattermost's access control policy (ABAC)",
     fileForbidden: 'You do not have permission to view this file (for example, a file in a private channel you have not joined).',
     fileEmpty: 'The file is empty.',
+    fileNothingVisible: 'The part of the file that was read has no characters that can be displayed.',
     fileFetch500: 'Could not fetch the content (HTTP 500). The file itself is missing from the storage, or the storage has a temporary failure.',
     filePluginDownload: 'Mattermost refused to download the content (restricted by a plugin).',
     fileFetch404: 'Could not fetch the content (HTTP 404). The file itself is missing from the storage, or cannot be read from it.',

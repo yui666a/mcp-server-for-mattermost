@@ -23,11 +23,12 @@ export const BODY_MAX_CHARS = 4000;
 export const bodyCutNote = (): string => msg().format.bodyCutNote(BODY_MAX_CHARS);
 
 export function truncate(s: string, max = BODY_MAX_CHARS): { text: string; truncated: boolean } {
+  const shown = visibleText(s);
   let n = 0;
-  for (const { index } of segmenter.segment(s)) {
-    if (n++ === max) return { text: s.slice(0, index), truncated: true };
+  for (const { index } of segmenter.segment(shown)) {
+    if (n++ === max) return { text: shown.slice(0, index), truncated: true };
   }
-  return { text: s, truncated: false };
+  return { text: shown, truncated: false };
 }
 
 export function formatTime(ms: number): string {
@@ -46,8 +47,27 @@ export function localTime(tz: string, nowMs: number): string | undefined {
 
 const LINE_BREAK = /\r\n|[\r\n\v\f\x1c-\x1e\u0085\u2028\u2029]/;
 export const lines = (s: string): string[] => s.split(LINE_BREAK);
+
+const FLAGS = ['gbeng', 'gbsct', 'gbwls'].map((t) => [...t].map((c) => String.fromCodePoint(0xe0000 + c.charCodeAt(0))).join('')).join('|');
+const JOINING = ['Arabic', 'Syriac', 'Nko', 'Mongolian', 'Devanagari', 'Bengali', 'Gurmukhi', 'Gujarati', 'Oriya', 'Tamil', 'Telugu', 'Kannada', 'Malayalam', 'Sinhala', 'Khmer', 'Myanmar']
+  .map((s) => `\\p{scx=${s}}`).join('');
+// Not left out where emoji, flags and the spelling of some scripts need them, one at a time.
+const NEEDED = [
+  String.raw`(?<=\u{1f3f4})(?:${FLAGS})\u{e007f}`,
+  String.raw`(?<=\p{Extended_Pictographic})[\ufe0e\ufe0f]`,
+  String.raw`(?<=[0-9#*])\ufe0f(?=\u20e3)`,
+  String.raw`(?<=\p{Extended_Pictographic}\ufe0f?|\p{Emoji_Modifier})\u200d(?=\p{Extended_Pictographic})`,
+  String.raw`(?<=(?!\p{DI})(?=[${JOINING}])[\p{L}\p{M}])[\u200c\u200d]`,
+  String.raw`(?<=(?!\p{DI})[\p{L}\p{M}\p{N}\p{P}])\u200c(?=(?!\p{DI})(?=\p{sc=Arabic})\p{L})`,
+  String.raw`(?<=(?=\p{sc=Mongolian})\p{L})[\u180b-\u180f]`,
+].join('|');
+const UNDISPLAYED = new RegExp(String.raw`(${NEEDED})|(?![\t\n])[\p{DI}\p{Cc}\ufff9-\ufffb\u{13430}-\u{1343f}\u{1d159}]`, 'gu');
+// Not leaving out the Hangul fillers: they show as a blank, and the words on either side would run together.
+export const visibleText = (s: string): string =>
+  lines(s).join('\n').replace(/\p{Cs}/gu, '\ufffd').replace(/[\u3164\uffa0]/g, ' ').replace(UNDISPLAYED, '$1');
+
 // A space rather than nothing: the words on either side of a break would otherwise run together into another word.
-export const oneLine = (s: string): string => lines(s).join(' ');
+export const oneLine = (s: string): string => lines(visibleText(s)).join(' ');
 
 // Not the name first: a name written like the id field would then come before the real id.
 export const fileLine = (f: MmFileInfo): string =>
@@ -66,7 +86,7 @@ function attachmentLines(p: MmPost): string[] {
 const REACTION_NAMES = 10;
 const REACTION_MAX_CHARS = BODY_MAX_CHARS;
 const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
-const str = (x: unknown): string => (typeof x === 'string' ? x : typeof x === 'number' || typeof x === 'boolean' ? String(x) : '');
+const str = (x: unknown): string => (typeof x === 'string' ? visibleText(x) : typeof x === 'number' || typeof x === 'boolean' ? String(x) : '');
 const records = (x: unknown): Record<string, unknown>[] => (Array.isArray(x) ? x.filter(isRecord) : []);
 
 const labelled = (label: string, value: string, first: string): string[] => lines(`${label}: ${value}`).map((l, i) => `${i ? '    ' : first}${l}`);

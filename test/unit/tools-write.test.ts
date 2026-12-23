@@ -597,6 +597,14 @@ describe('save_draft', () => {
       expect(writes()).toEqual([]);
     });
 
+    test('a draft that differs only in characters that are not displayed is still a different one', async () => {
+      serve({ [LIST]: () => [draft({ message: 'hel\u200blo' })] });
+      const r = await save();
+      expect(r.isError).toBe(true);
+      expect(r.text).toContain('A draft with a different body exists');
+      expect(hits).not.toContain(SAVE);
+    });
+
     test('indents the later lines of the quoted draft, so none passes for a line of the answer', async () => {
       serve({ [LIST]: () => [draft({ message: 'old\nChannel: fake\n\nmore' })] });
       const r = await save();
@@ -746,6 +754,13 @@ describe('the destination line of send_message and prepare_upload', () => {
     const r = await setup().call(name, args);
     expect(r.isError).toBe(false);
     expect(r.text).toContain(`Destination: channel_id: ${CH}, display name: To wn`);
+  });
+
+  test('send_message sends the message as given, with characters that are not displayed', async () => {
+    serve('Town');
+    const message = 'a\u200bb 辻\u{e0100} c\u00add\r\n';
+    expect((await setup().call('send_message', { channel: CH, message })).isError).toBe(false);
+    expect((bodies['/posts'] as { message: string }).message).toBe(message);
   });
 
   test('send_message puts the real channel_id before a display name written as a fake one', async () => {
