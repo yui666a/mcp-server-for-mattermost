@@ -48,3 +48,11 @@ export function localToEpoch(f: { y: number; mo: number; d: number; h: number; m
   const fits = [...offsets].map((o) => asUtc - o * 60_000).filter((t) => offsetMinutesAt(t, tz) * 60_000 === asUtc - t);
   return fits.length ? Math.min(...fits) : undefined;
 }
+
+// Not localToEpoch at 00:00: it gives undefined on a day whose first hour is skipped, though that day has a start.
+export function dayStartOffsetMinutes(day: string, tz = timeZone()): number {
+  const asUtc = Date.parse(day);
+  const offsets = [offsetMinutesAt(asUtc - 86_400_000, tz), offsetMinutesAt(asUtc + 86_400_000, tz)];
+  const startsDay = (t: number) => zonedDay(t, tz) === day && zonedDay(t - 1, tz) < day;
+  return offsets.find((o) => startsDay(asUtc - o * 60_000)) ?? offsets[0];
+}

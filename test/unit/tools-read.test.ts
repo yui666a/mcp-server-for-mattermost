@@ -1993,6 +1993,151 @@ describe('get_mentions', () => {
       expect(searches).toEqual([]);
     });
   });
+
+  describe('in a TIME_ZONE with daylight saving time', () => {
+    const SUMMER = Date.parse('2026-07-15T16:00:00Z');
+    const WINTER = Date.parse('2027-01-15T17:00:00Z');
+    const EST = -18000;
+    const EDT = -14400;
+    let offsets: number[];
+    const now = (ms: number) => vi.spyOn(Date, 'now').mockReturnValue(ms);
+    const run = (count: number, newest: string, message = 'alice no mention'): P[] =>
+      Array.from({ length: count }, (_, i) => ({ id: `p${String(n++).padStart(25, '0')}`, user_id: 'u2', channel_id: C, root_id: '', message, create_at: Date.parse(newest) - i * 1000 }));
+    const list = (ps: P[]) => ({ order: ps.map((p) => p.id), posts: Object.fromEntries(ps.map((p) => [p.id, p])) });
+    const answers = (...rounds: P[][]): Record<string, Route> => ({
+      ...base(),
+      'POST /posts/search': () => {
+        const b = bodies['/posts/search'] as { terms: string; time_zone_offset: number };
+        searches.push(b.terms);
+        offsets.push(b.time_zone_offset);
+        return list(rounds[searches.length - 1] ?? []);
+      },
+    });
+    const cursor = (o: object) => Buffer.from(JSON.stringify({ per_page: 20, ...o })).toString('base64url');
+    const decoded = (out: string) => JSON.parse(Buffer.from(cursorIn(out)!, 'base64url').toString());
+
+    beforeEach(() => {
+      offsets = [];
+      setTimeZone('America/New_York');
+      now(SUMMER);
+    });
+    afterEach(() => setTimeZone('Asia/Tokyo'));
+
+    test('every mention comes out once when paging in summer through winter days, also one in the last hour of the day held back', async () => {
+      corpus = [...run(99, '2026-01-20T17:00:00Z', '@alice hi'), ...run(30, '2026-01-16T04:59:59Z', '@alice hi')];
+      routes = {
+        ...base(),
+        // Like Mattermost: the start of a day is its midnight at the one fixed offset of the request.
+        'POST /posts/search': () => {
+          const { terms, time_zone_offset } = bodies['/posts/search'] as { terms: string; time_zone_offset: number };
+          const before = /before:(\S+)/.exec(terms)?.[1];
+          return list(corpus.filter((p) => !before || p.create_at < Date.parse(before) - time_zone_offset * 1000).slice(0, 100));
+        },
+      };
+      expect(await pageAll(setup(), 50)).toEqual(mentions());
+    });
+
+    test('each search sends the offset at the start of its before: day, and the current one without before:', async () => {
+      now(WINTER);
+      routes = answers(
+        [...run(99, '2026-11-03T17:00:00Z'), ...run(1, '2026-11-01T17:00:00Z')],
+        [...run(99, '2026-11-01T17:00:00Z'), ...run(1, '2026-10-30T16:00:00Z')],
+      );
+      await setup()('get_mentions', {});
+      expect(searches.map((t) => /before:(\S+)/.exec(t)?.[1])).toEqual([undefined, '2026-11-02', '2026-10-31']);
+      expect(offsets).toEqual([EST, EST, EDT]);
+    });
+
+    test('a cursor on a winter day sends the winter offset in summer', async () => {
+      routes = answers();
+      await setup()('get_mentions', { cursor: cursor({ before: '2026-01-16' }) });
+      expect(offsets).toEqual([EST]);
+    });
+
+    test('after a single day with 100 hits, the next search sends the offset of that day', async () => {
+      routes = answers(run(100, '2026-01-15T17:00:00Z'));
+      await setup()('get_mentions', {});
+      expect(searches.at(-1)).toContain(' before:2026-01-15');
+      expect(offsets).toEqual([EDT, EST]);
+    });
+
+    test('an offset with seconds is sent as a whole number of seconds', async () => {
+      setTimeZone('Europe/Vienna');
+      routes = answers();
+      await setup()('get_mentions', { cursor: cursor({ before: '1890-01-15' }) });
+      expect(offsets).toEqual([3921]);
+    });
+
+    test.each(['2026-13-45', '2026-02-30'])('rejects a cursor whose before is %s, which is not a date', async (before) => {
+      routes = answers();
+      expect(await setup()('get_mentions', { cursor: cursor({ before }) }, true)).toContain('The cursor is invalid');
+    });
+
+    describe('with unread_only', () => {
+      const unreadFrom = (floor: string, ...rounds: P[][]): Record<string, Route> => ({
+        ...answers(...rounds),
+        'GET /config/client': () => ({ CollapsedThreads: 'disabled' }),
+        'GET /users/me/channel_members': () => [{ channel_id: C, last_viewed_at: Date.parse(floor), msg_count: 0, msg_count_root: 0, mention_count: 1, mention_count_root: 1 }],
+        'GET /users/me/channels': () => [{ id: C, name: 'town', display_name: 'Town', team_id: T, type: 'O', create_at: 1 }],
+      });
+      const winterCursor = () => cursor({ before: '2026-01-16', unread: true });
+
+      test.each([
+        ['goes back one more day when the offset sent puts the start of the day after the oldest read position', '2025-07-15T04:30:00Z', '2025-07-13'],
+        ['does not when that start is the oldest read position', '2025-07-15T05:00:00Z', '2025-07-14'],
+        ['does not when that start is before the oldest read position', '2025-07-15T16:00:00Z', '2025-07-14'],
+      ])('%s', async (_, floor, after) => {
+        routes = unreadFrom(floor);
+        await setup()('get_mentions', { cursor: winterCursor() });
+        expect(searches).toEqual([`"@alice" "aiso" after:${after} before:2026-01-16`]);
+      });
+
+      test('goes back one more day also without a cursor, by the current offset', async () => {
+        now(WINTER);
+        routes = unreadFrom('2026-07-15T04:30:00Z');
+        await setup()('get_mentions', { unread_only: true });
+        expect(searches).toEqual(['"@alice" "aiso" after:2026-07-13']);
+        expect(offsets).toEqual([EST]);
+      });
+
+      describe.each([
+        ['a search that went back one more day', '2026-01-16', '2025-07-15T04:30:00Z', '2025-07-15T16:00:00Z', '2025-07-15T03:30:00Z'],
+        ['a search whose offset puts the start of the day an hour early', '2026-07-01', '2026-01-15T05:30:00Z', '2026-01-15T17:00:00Z', '2026-01-15T04:59:00Z'],
+      ])('when the 100 hits of %s reach the day before the oldest read position', (_, before, floor, unreadAt, readAt) => {
+        const hundred = (unread: number) => [...run(unread, unreadAt, '@alice hi'), ...run(100 - unread, readAt, '@alice hi')];
+
+        test('shows the unread ones and ends, with no cursor and no note', async () => {
+          const found = hundred(3);
+          routes = unreadFrom(floor, found);
+          const out = await setup()('get_mentions', { cursor: cursor({ before, unread: true }) });
+          expect(ids(out)).toEqual(found.slice(0, 3).map((p) => p.id));
+          expect(cursorIn(out)).toBeUndefined();
+          expect(out).not.toMatch(/^note: /m);
+          expect(searches).toHaveLength(1);
+        });
+
+        test('with none unread, says so and ends, with no cursor and no note', async () => {
+          routes = unreadFrom(floor, hundred(0));
+          const out = await setup()('get_mentions', { cursor: cursor({ before, unread: true }) });
+          expect(out).toContain('No unread mentions.');
+          expect(cursorIn(out)).toBeUndefined();
+          expect(out).not.toMatch(/^note: /m);
+          expect(searches).toHaveLength(1);
+        });
+
+        test('with more unread than the page size, the cursor stays on the same search and gives the rest', async () => {
+          const found = hundred(30);
+          routes = unreadFrom(floor, found, found);
+          const call = setup();
+          const first = await call('get_mentions', { cursor: cursor({ before, unread: true }) });
+          expect(decoded(first)).toEqual({ before, last: { create_at: found[19].create_at, id: found[19].id }, unread: true, per_page: 20 });
+          const second = await call('get_mentions', { cursor: cursorIn(first) });
+          expect([...ids(first), ...ids(second)]).toEqual(found.slice(0, 30).map((p) => p.id));
+          expect(cursorIn(second)).toBeUndefined();
+        });
+      });
+    });
+  });
 });
 
 describe('get_file', () => {
@@ -3448,6 +3593,18 @@ describe('search_files', () => {
     await setup()('search_files', { terms: t });
     return sent();
   };
+
+  test('sends the offset TIME_ZONE has at the time of the call, not that of a date in terms', async () => {
+    routes = base();
+    try {
+      setTimeZone('America/New_York');
+      vi.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 6, 15));
+      await setup()('search_files', { terms: 'x before:2026-01-16' });
+    } finally {
+      setTimeZone('Asia/Tokyo');
+    }
+    expect(bodies['/files/search']).toMatchObject({ time_zone_offset: -14400 });
+  });
 
   test('searches all teams once in JST, asking for 100, without paging Mattermost', async () => {
     routes = base();
