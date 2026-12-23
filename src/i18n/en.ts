@@ -317,7 +317,7 @@ export const en = {
     draftReopen: 'If that channel was open when you saved, reopen the channel before editing. Writing without reopening replaces this draft.',
     noTeamForDrafts: 'You belong to no team, so existing drafts cannot be checked.',
     draftSame: 'The same draft exists. It was not saved again.',
-    draftDiffers: 'A draft with a different body exists for the same destination. It was not overwritten. To overwrite it, add overwrite: true (attachments, priority and burn-on-read are lost too).',
+    draftDiffers: 'A draft with a different body exists for the same destination. It was not overwritten. To overwrite it, add overwrite: true (attachments, priority and burn-on-read are lost too). The quote below leaves out characters that are not displayed and kanji variant selectors, except those emoji or spelling need, so copying it removes them.',
     existingHead: 'Existing draft (first 200 characters)',
     existingFull: 'Existing draft (whole)',
     existingCut: 'The existing draft is over 200 characters, so only its beginning is shown. Copying it would lose the rest; tell the user to append in the Mattermost screen.',
@@ -581,7 +581,7 @@ export const en = {
     removeReaction: 'Remove your reaction from a post.',
     editMessage: 'Edit the text of your own post. Mentions added by an edit do not notify.',
     editBody: (cut: string) =>
-      `New message, replacing the whole text. To rewrite from earlier output, first reread the post with get_post and remove the 2-space indent from each line. If get_post shows "${cut}", do not rewrite from the output (the cut part would be lost); ask the user to edit it in Mattermost instead, unless they give you the whole new text.`,
+      `New message, replacing the whole text. To rewrite from earlier output, first reread the post with get_post and remove the 2-space indent from each line. If get_post shows "${cut}", do not rewrite from the output (the cut part would be lost); ask the user to edit it in Mattermost instead, unless they give you the whole new text. What the read tools return leaves out characters that are not displayed and kanji variant selectors, except those emoji or spelling need, so copying it removes them.`,
     deleteMessage: 'Delete your own post. This cannot be undone: confirm with the user first.',
     saveDraft:
       'Save a message as your Mattermost draft without posting; the user sends it from Mattermost. Sending the same message with send_message deletes the draft after posting, unless the draft has attachments.',
@@ -598,7 +598,7 @@ export const en = {
     listScheduled: 'List your scheduled messages by scheduled time, with status and failure reason.',
     updateMessage: 'New message, replacing the whole text',
     updateScheduled:
-      'Change the text or time of your pending scheduled message. Before changing the text, always get the full text by passing id to list_scheduled_messages (the list may cut the text and indents lines after the first). Destination and attachments cannot change; cancel and schedule again.',
+      'Change the text or time of your pending scheduled message. Before changing the text, always get the full text by passing id to list_scheduled_messages (the list may cut the text and indents lines after the first). What the read tools return leaves out characters that are not displayed and kanji variant selectors, except those emoji or spelling need, so copying it removes them. Destination and attachments cannot change; cancel and schedule again.',
     cancelScheduled: 'Cancel your pending scheduled message.',
     prepareChannel: 'Destination: a channel ID, team/channel, channel name, @username (DM), or @a,b (group DM). A DM or group DM is created if missing.',
     markAsRead:

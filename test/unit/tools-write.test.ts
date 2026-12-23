@@ -303,6 +303,15 @@ describe('edit_message and delete_message', () => {
       expect(t.description).toBe('Edit the text of your own post. Mentions added by an edit do not notify.');
     });
 
+    test.each([
+      ['en', 'What the read tools return leaves out characters that are not displayed and kanji variant selectors'],
+      ['ja', '読み取りの出力は、絵文字や綴りに要るもののほかは、表示されない文字と漢字の異体字の指定を含まないので、書き写すとそれらは消えます。'],
+    ] as const)('the message argument says what copying from the output loses (%s)', async (locale, note) => {
+      setLocale(locale);
+      const t = (await setup().tools()).find((x) => x.name === 'edit_message')! as unknown as { inputSchema: { properties: { message: { description: string } } } };
+      expect(t.inputSchema.properties.message.description).toContain(note);
+    });
+
     test('the message argument quotes the note get_post writes in the locale set when the tools are registered', async () => {
       setLocale('ja');
       const t = (await setup().tools()).find((x) => x.name === 'edit_message')! as unknown as { inputSchema: { properties: { message: { description: string } } } };
@@ -595,6 +604,18 @@ describe('save_draft', () => {
       expect(r.text).toContain('overwrite');
       expect(r.text).toContain('attachments, priority and burn-on-read are lost too');
       expect(writes()).toEqual([]);
+    });
+
+    test.each([
+      ['en', 'The quote below leaves out characters that are not displayed and kanji variant selectors'],
+      ['ja', '下の引用は、絵文字や綴りに要るもののほかは、表示されない文字と漢字の異体字の指定を含まないので、書き写すとそれらは消えます。'],
+    ] as const)('says what copying the quote loses even for a one-line draft (%s)', async (locale, note) => {
+      setLocale(locale);
+      serve({ [LIST]: () => [draft()] });
+      const r = await save();
+      expect(r.isError).toBe(true);
+      expect(r.text).toContain(note);
+      expect(r.text.endsWith(': mine')).toBe(true);
     });
 
     test('a draft that differs only in characters that are not displayed is still a different one', async () => {
