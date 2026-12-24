@@ -51,6 +51,7 @@ This project targets the other case:
 | `add_reaction` / `remove_reaction` | Add or remove the user's own reaction |
 | `save_post` / `unsave_post` | Save (flag) a post in a joined channel, or remove it from the saved posts |
 | `pin_post` / `unpin_post` | Pin or unpin a post in a joined channel (unpinning also removes pins made by others) |
+| `create_channel` | Create a public or private channel; if the name is taken, the error shows the existing channel when the user can see it |
 | `edit_message` / `delete_message` | Edit or delete the user's own post |
 | `save_draft` | Save a Mattermost draft for the user to send from the UI (creates the DM for `@username` or the group DM for `@a,b` if it does not exist yet); sending the same text with `send_message` clears it unless the user added attachments in the UI |
 | `schedule_message` | Schedule a post for a later time (1 minute to 30 days ahead), creating the DM for `@username` or the group DM for `@a,b` if it does not exist yet, optionally with files uploaded through `prepare_upload` |

@@ -52,6 +52,7 @@ Mattermost は公式の MCP サーバーを [Mattermost Agents プラグイン](
 | `add_reaction` / `remove_reaction` | 自分のリアクションを付ける、外す |
 | `save_post` / `unsave_post` | 参加しているチャンネルの投稿を保存する（フラグを付ける）、保存から外す |
 | `pin_post` / `unpin_post` | 参加しているチャンネルの投稿をピン留めする、ピン留めを外す（他人のピン留めも外れる） |
+| `create_channel` | 公開か非公開のチャンネルを作る。name が既に使われていれば、見えるときはその既存のチャンネルをエラーに出す |
 | `edit_message` / `delete_message` | 自分の投稿を編集する、削除する |
 | `save_draft` | 本人が画面から送る Mattermost の下書きとして保存する。`@ユーザー名` の DM や `@a,b` のグループ DM が無ければ作る。同じ本文を `send_message` で送ると消える（画面で添付を付けた下書きは消えない） |
 | `schedule_message` | 投稿を予約する（1 分後から 30 日後まで）。`@ユーザー名` の DM や `@a,b` のグループ DM が無ければ作る。`prepare_upload` でアップロードしたファイルを添付できる |

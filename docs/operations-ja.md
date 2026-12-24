@@ -20,9 +20,10 @@
   1. `send_message` で `@<作業者のユーザー名>` に投稿する
   2. その投稿に `add_reaction`（例 `white_check_mark`）を呼び、画面で付いたことを見る。`remove_reaction` で外し、画面で消えたことを見る。同じ投稿に `save_post` を呼んで画面の保存した投稿に出ること、`pin_post` を呼んで画面のピン留めに出ることを見る。`unsave_post` と `unpin_post` で外し、画面から消えたことを見る
   3. `edit_message` で本文を変え、画面で変わったことを見る。`delete_message` で消し、画面から消えたことを見る
-  4. `save_draft` で下書きを保存し、DM を開いて入力欄に出ることを見る。送信せず、画面で入力欄を空にして下書きを消す
-  5. `send_message` に `files`（例 `{"name":"check.txt","content_text":"attachment check"}`）を付けて投稿し、画面に添付が出ることを見る。確かめたら `delete_message` で消す
-  6. PC でコマンドを実行できるクライアント（Claude Code、Codex CLI など）から、`prepare_upload` で `@<作業者のユーザー名>` の URL を発行し、数 MB の画像を `curl` で送る。返った `file_id` を `send_message` の `file_ids` に渡して投稿し、画面に添付が出ることを見る。同じ URL へもう一度送ると 404 になることも見る。続けて、その `file_id` を `prepare_download` に渡して URL を発行し、`curl` で保存したファイルが送った画像と同じバイト列であることと、同じ URL でもう一度取ると 404 になることを見る。確かめたら `delete_message` で消す
+  4. `create_channel` は DM の中では確かめられず、チャンネルが残るので、ここでは呼ばない（結合テストで確かめる）
+  5. `save_draft` で下書きを保存し、DM を開いて入力欄に出ることを見る。送信せず、画面で入力欄を空にして下書きを消す
+  6. `send_message` に `files`（例 `{"name":"check.txt","content_text":"attachment check"}`）を付けて投稿し、画面に添付が出ることを見る。確かめたら `delete_message` で消す
+  7. PC でコマンドを実行できるクライアント（Claude Code、Codex CLI など）から、`prepare_upload` で `@<作業者のユーザー名>` の URL を発行し、数 MB の画像を `curl` で送る。返った `file_id` を `send_message` の `file_ids` に渡して投稿し、画面に添付が出ることを見る。同じ URL へもう一度送ると 404 になることも見る。続けて、その `file_id` を `prepare_download` に渡して URL を発行し、`curl` で保存したファイルが送った画像と同じバイト列であることと、同じ URL でもう一度取ると 404 になることを見る。確かめたら `delete_message` で消す
 - 予約投稿を、作業者自身の DM の中だけで確かめる。本文は、ほかの手順で送った本文とも互いとも違うものにする（同じ本文だと、やり直しの照合が別の投稿と取り違えうる）
   1. `schedule_message` で、2〜3 分後の時刻に 2 件の予約を入れる
   2. 1 件は `update_scheduled_message` で時刻を 1 分ほど後ろへずらし、もう 1 件は `cancel_scheduled_message` で取り消す

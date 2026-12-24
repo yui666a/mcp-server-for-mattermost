@@ -522,6 +522,28 @@ export const en = {
     noneFound: (term: string) => `No custom emoji has "${term}" in its name. Standard emoji are not searched.`,
     capped: (n: number) => `(Showed up to ${n}. Narrow the name further.)`,
   },
+  channels: {
+    noTeams: 'You belong to no team, so a channel cannot be created.',
+    teamNeeded: 'You belong to several teams. Ask the user which one, and pass it as team:',
+    teamNotFound: (spec: string) => `You do not belong to a team "${spec}". Pass one of these as team:`,
+    team: (name: string, id: string, displayName: string) => `- ${name} (team_id: ${id}), display name: ${displayName}`,
+    nameInvalid: (name: string) =>
+      `"${name}" cannot be used as the name of a channel. name is for the URL: up to 64 lowercase letters, digits, - and _, starting with a letter or digit (40 hexadecimal digits, or two IDs joined by __, are not allowed either). Put other characters, such as Japanese, in display_name.`,
+    displayNameEmpty: 'display_name is empty.',
+    displayNameTooLong: 'The display name is over 64 characters.',
+    purposeTooLong: 'The purpose is over 250 characters.',
+    headerTooLong: 'The header is over 1024 characters.',
+    createForbidden: (kind: string, team: string) =>
+      `You do not have permission to create a channel of this type (${kind}) in the team ${team}. Ask an administrator to check.`,
+    created: 'Created the channel. You are its only member so far.',
+    exists: (name: string, team: string) => `Not created: the team ${team} already has a channel named "${name}".`,
+    existsHidden: 'You cannot see that channel (it may be a private channel you have not joined). Choose another name.',
+    existsUnchecked: 'The existing channel could not be looked up:',
+    existsArchived: 'It is archived, so it cannot be posted to. Choose another name.',
+    existsMine: 'You created it. If you are repeating a create_channel call whose result you did not receive, the channel was created then: use this channel_id. Otherwise, choose another name.',
+    existsOther: 'Someone else created it. Ask the user whether to use it or to choose another name.',
+    createdAt: (time: string) => `Created: ${time}`,
+  },
   oauth: {
     consentTitle: 'Allow access to Mattermost',
     consentIntro: 'If you approve, permission is granted to the following destination.',
@@ -529,7 +551,7 @@ export const en = {
     appName: 'App name',
     nameNotice: '(The name is self-declared by whoever registered the app and has not been verified.)',
     grants: 'Permissions requested',
-    grantsValue: 'Read and write messages as your Mattermost account',
+    grantsValue: 'Read and write messages and create channels as your Mattermost account',
     approve: 'Approve and log in to Mattermost',
     deny: 'Deny',
     errorTitle: 'Error',
@@ -623,6 +645,14 @@ export const en = {
     clearCustomStatus: 'Clear your custom status.',
     searchEmoji: 'Find custom emoji names for add_reaction and set_custom_status by part of the name. Standard emoji are not included.',
     emojiName: 'Part of the emoji name (e.g. party). Case-sensitive.',
+    createChannel:
+      'Create a public or private channel. A team never has two channels with the same name, so after a lost response, repeat the call with the same name. To send its first post, pass the returned channel_id to send_message.',
+    createType: 'public: anyone in the team can find and join it. private: by invitation only. If the user did not say which, ask.',
+    createName: 'Name for the URL: lowercase letters, digits, - and _ (up to 64). For a Japanese display name, choose a short English or romanized name.',
+    createDisplayName: 'Name shown on screen, in any language (up to 64 characters)',
+    createTeam: 'Team name or team ID. Needed only if you belong to several teams.',
+    createPurpose: 'What the channel is for (up to 250 characters)',
+    createHeader: 'Text shown at the top of the channel, Markdown (up to 1024 characters)',
   },
 };
 

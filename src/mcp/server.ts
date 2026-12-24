@@ -3,6 +3,7 @@ import { log } from '../log.ts';
 import { z, type ZodRawShape } from 'zod';
 import { strictArgs } from './args.ts';
 import { registerMarkReadTool } from './mark-read.ts';
+import { registerChannelTools } from './tools-channels.ts';
 import { registerEmojiTools } from './tools-emoji.ts';
 import { registerReadTools } from './tools-read.ts';
 import { registerSavePinTools } from './tools-save-pin.ts';
@@ -40,5 +41,6 @@ export function buildServer(ctx: ToolContext): McpServer {
   registerStatusTools(server, ctx);
   registerEmojiTools(server, ctx);
   registerThreadTools(server, ctx);
+  registerChannelTools(server, ctx);
   return server;
 }

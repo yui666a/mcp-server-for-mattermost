@@ -1,0 +1,184 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { CallAborted } from '../../src/mattermost/client.ts';
+import { makeApp } from './helpers.ts';
+
+type Route = (req: Request) => unknown;
+let routes: Record<string, Route>;
+let bodies: Record<string, unknown>;
+let hits: string[];
+
+beforeEach(() => {
+  vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+  routes = {};
+  bodies = {};
+  hits = [];
+});
+afterEach(() => vi.restoreAllMocks());
+
+type Rpc = { isError: boolean; text: string };
+
+function setup() {
+  const ctx = makeApp({}, async (input, init) => {
+    const req = new Request(input, init);
+    const path = new URL(req.url).pathname.replace('/api/v4', '');
+    if (req.method === 'POST' || req.method === 'PUT') bodies[path] = await req.clone().text().then((t) => (t ? JSON.parse(t) : undefined));
+    hits.push(`${req.method} ${path}`);
+    const r = routes[`${req.method} ${path}`];
+    if (!r) return Response.json({ id: 'not_found' }, { status: 404 });
+    const out = await r(req);
+    return out instanceof Response ? out : Response.json(out);
+  });
+  const code = ctx.store.createCode({
+    mmUserId: 'u1', clientId: 'c1', redirectUri: 'http://localhost:1/cb', codeChallenge: 'ch', resource: ctx.config.resource, scope: 'mattermost',
+  });
+  const rec = ctx.store.consumeCode(code);
+  if (typeof rec !== 'object') throw new Error('code not consumed');
+  const { accessToken } = ctx.store.createGrant({ mmUserId: 'u1', clientId: 'c1', scope: 'mattermost', resource: ctx.config.resource, fromCodeHash: rec.codeHash });
+  ctx.store.putMmCred('u1', 'mm-access', 'mm-refresh');
+  const rpc = async (method: string, params: object) => {
+    const r = await ctx.req.post('/mcp').set({ authorization: `Bearer ${accessToken}`, accept: 'application/json, text/event-stream', 'content-type': 'application/json' })
+      .send(JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }));
+    return r.body;
+  };
+  // Argument validation failures come back either as an error result or as a JSON-RPC error, depending on the SDK version.
+  const call = async (name: string, args: Record<string, unknown>): Promise<Rpc> => {
+    const body = await rpc('tools/call', { name, arguments: args });
+    if (body.error) return { isError: true, text: body.error.message };
+    return { isError: body.result.isError ?? false, text: body.result.content[0].text };
+  };
+  const tools = async (): Promise<{ name: string; annotations: Record<string, boolean>; inputSchema: { required?: string[]; properties: Record<string, { description?: string }> } }[]> => (await rpc('tools/list', {})).result.tools;
+  return { call, tools, mm: ctx.mm };
+}
+
+const CH = 'c'.repeat(26);
+const TEAM = { id: 'a'.repeat(26), name: 'team-a', display_name: '開発部' };
+const OTHER = { id: 'b'.repeat(26), name: 'team-b', display_name: '営業部' };
+const mmError = (status: number, id: string) => () => Response.json({ id, message: 'm', status_code: status }, { status });
+const channel = (over: object = {}) => ({
+  id: CH, team_id: TEAM.id, type: 'O', name: 'proj-x', display_name: '計画 X', purpose: '', header: '', creator_id: 'u1', create_at: Date.UTC(2026, 0, 2), delete_at: 0, ...over,
+});
+const ARGS = { type: 'public', name: 'proj-x', display_name: '計画 X' };
+const teams = (...list: object[]) => ({ 'GET /users/me/teams': () => list });
+const BY_NAME = `GET /teams/${TEAM.id}/channels/name/proj-x`;
+
+describe('create_channel', () => {
+  test('requires the type, and is marked as neither read-only, destructive nor idempotent', async () => {
+    const tool = (await setup().tools()).find((t) => t.name === 'create_channel')!;
+    expect(tool.inputSchema.required).toEqual(['type', 'name', 'display_name']);
+    expect(tool.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: false });
+    expect((await setup().call('create_channel', { name: 'proj-x', display_name: 'X' })).isError).toBe(true);
+    expect(hits).toEqual([]);
+  });
+
+  test.each([['public', 'O', 'public'], ['private', 'P', 'private']])('creates a %s channel and shows its id, name, team and type', async (type, mmType, shown) => {
+    routes = { ...teams(TEAM), 'POST /channels': () => Response.json(channel({ type: mmType }), { status: 201 }) };
+    const r = await setup().call('create_channel', { ...ARGS, type, purpose: 'p', header: 'h' });
+    expect(r.isError).toBe(false);
+    expect(bodies['/channels']).toEqual({ team_id: TEAM.id, type: mmType, name: 'proj-x', display_name: '計画 X', purpose: 'p', header: 'h' });
+    for (const want of ['Created the channel.', CH, 'proj-x', '計画 X', 'team-a', TEAM.id, `Type: ${shown}`]) expect(r.text).toContain(want);
+  });
+
+  test('shows the name Mattermost gave rather than the one asked for', async () => {
+    routes = { ...teams(TEAM), 'POST /channels': () => channel({ name: 'replaced' }) };
+    const r = await setup().call('create_channel', ARGS);
+    expect(r.text).toContain('replaced');
+    expect(r.text).not.toContain('proj-x');
+  });
+
+  test.each([['by name', 'team-b'], ['by name in upper case', ' TEAM-B '], ['by ID', OTHER.id]])('takes the team %s', async (_, team) => {
+    routes = { ...teams(TEAM, OTHER), 'POST /channels': () => channel({ team_id: OTHER.id }) };
+    expect((await setup().call('create_channel', { ...ARGS, team })).isError).toBe(false);
+    expect(bodies['/channels']).toMatchObject({ team_id: OTHER.id });
+  });
+
+  test.each([
+    ['no team with several joined', undefined, [TEAM, OTHER], 'You belong to several teams.'],
+    ['a team not joined', 'team-z', [TEAM], 'You do not belong to a team "team-z".'],
+    ['an empty team', '', [TEAM], 'You do not belong to a team "".'],
+  ])('refuses %s and lists the joined teams', async (_, team, joined, want) => {
+    routes = teams(...joined);
+    const r = await setup().call('create_channel', { ...ARGS, ...(team === undefined ? {} : { team }) });
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain(want);
+    for (const t of joined) expect(r.text).toContain(`- ${t.name} (team_id: ${t.id}), display name: ${t.display_name}`);
+    expect(hits).toEqual(['GET /users/me/teams']);
+  });
+
+  test('says so when the user is in no team', async () => {
+    routes = teams();
+    expect(await setup().call('create_channel', ARGS)).toEqual({ isError: true, text: 'You belong to no team, so a channel cannot be created.' });
+  });
+
+  test.each(['', 'Proj', '計画', '-x', '_x', 'a.b', 'a b', '../x', 'x'.repeat(65)])('refuses the name %j without calling Mattermost', async (name) => {
+    const r = await setup().call('create_channel', { ...ARGS, name });
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain('Put other characters, such as Japanese, in display_name.');
+    expect(hits).toEqual([]);
+  });
+
+  test('takes a name of 64 characters, dropping spaces and zero-width characters at the edges of both names', async () => {
+    routes = { ...teams(TEAM), 'POST /channels': () => channel() };
+    await setup().call('create_channel', { ...ARGS, name: ` ${'x'.repeat(64)}\u200b`, display_name: '\u200b 計画 X ' });
+    expect(bodies['/channels']).toMatchObject({ name: 'x'.repeat(64), display_name: '計画 X' });
+  });
+
+  test.each(['', '  ', '\u200b'])('refuses the display name %j without calling Mattermost', async (display_name) => {
+    expect(await setup().call('create_channel', { ...ARGS, display_name })).toEqual({ isError: true, text: 'display_name is empty.' });
+    expect(hits).toEqual([]);
+  });
+
+  describe('when the name is taken', () => {
+    const taken = (found: Route) => ({ ...teams(TEAM), 'POST /channels': mmError(400, 'store.sql_channel.save_channel.exists.app_error'), [BY_NAME]: found });
+
+    test.each([
+      ['created by the user', {}, 'the channel was created then: use this channel_id'],
+      ['created by someone else', { creator_id: 'u2' }, 'Someone else created it.'],
+      ['archived, though created by the user', { delete_at: 1 }, 'It is archived, so it cannot be posted to. Choose another name.'],
+    ])('shows the existing channel %s', async (_, over, want) => {
+      let query = '';
+      routes = taken((req) => { query = new URL(req.url).search; return channel(over); });
+      const r = await setup().call('create_channel', ARGS);
+      expect(r.isError).toBe(true);
+      for (const t of ['Not created', CH, 'Type: public', 'Created: 2026-01-02T00:00:00Z', want]) expect(r.text).toContain(t);
+      expect(r.text.includes('use this channel_id')).toBe(want.includes('use this channel_id'));
+      expect(query).toBe('?include_deleted=true');
+    });
+
+    test.each([[404, 'app.channel.get_by_name.missing.app_error'], [403, 'api.context.permissions.app_error']])('says it may be a private channel when Mattermost answers the lookup with %i', async (status, id) => {
+      routes = taken(mmError(status, id));
+      const r = await setup().call('create_channel', ARGS);
+      expect(r).toEqual({ isError: true, text: 'Not created: the team team-a already has a channel named "proj-x".\nYou cannot see that channel (it may be a private channel you have not joined). Choose another name.' });
+    });
+
+    test('does not answer when the caller aborts during the lookup', async () => {
+      routes = taken(() => channel());
+      const s = setup();
+      const real = s.mm.call.bind(s.mm);
+      vi.spyOn(s.mm, 'call').mockImplementation(((...a: Parameters<typeof real>) => (a[2].includes('/channels/name/') ? Promise.reject(new CallAborted('aborted', true)) : real(...a))) as typeof real);
+      expect((await s.call('create_channel', ARGS)).text).not.toContain('Not created');
+    });
+
+    test('still says the name is taken when the lookup fails', async () => {
+      routes = taken(() => new Response('', { status: 503 }));
+      const r = await setup().call('create_channel', ARGS);
+      expect(r.isError).toBe(true);
+      expect(r.text).toContain('Not created: the team team-a already has a channel named "proj-x".');
+      expect(r.text).toContain('Cannot connect to Mattermost for the moment.');
+    });
+  });
+
+  test.each([
+    [403, 'api.context.permissions.app_error', 'You do not have permission to create a channel of this type (public) in the team team-a.'],
+    [400, 'model.channel.is_valid.1_or_more.app_error', '"proj-x" cannot be used as the name of a channel.'],
+    [400, 'model.channel.is_valid.name.app_error', '"proj-x" cannot be used as the name of a channel.'],
+    [400, 'model.channel.is_valid.display_name.app_error', 'The display name is over 64 characters.'],
+    [400, 'model.channel.is_valid.purpose.app_error', 'The purpose is over 250 characters.'],
+    [400, 'model.channel.is_valid.header.app_error', 'The header is over 1024 characters.'],
+    [400, 'other', 'Mattermost returned an error (400): m'],
+  ])('words a %i %s', async (status, id, want) => {
+    routes = { ...teams(TEAM), 'POST /channels': mmError(status, id) };
+    const r = await setup().call('create_channel', ARGS);
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain(want);
+  });
+});
