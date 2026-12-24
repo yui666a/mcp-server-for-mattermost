@@ -549,7 +549,7 @@ export const en = {
     joinForbidden: 'You do not have permission to join public channels in this team.',
     joinNotInTeam: "You are not a member of the channel's team. Join the team first.",
     joinGroupManaged: 'The members of this channel are managed by groups, and you are not in any of them.',
-    stopped: (failure: string) => `Stopped here. ${failure} Running it again with the same users is safe: those already added are left as they are.`,
+    stopped: (failure: string) => `Stopped here. ${failure} Running it again with the same users is safe: those already added are left as they are. If it keeps stopping at the same user, leave that user out.`,
   },
   oauth: {
     consentTitle: 'Allow access to Mattermost',
@@ -653,7 +653,7 @@ export const en = {
     searchEmoji: 'Find custom emoji names for add_reaction and set_custom_status by part of the name. Standard emoji are not included.',
     emojiName: 'Part of the emoji name (e.g. party). Case-sensitive.',
     addChannelMembers:
-      'Add users to a public or private channel. In a private channel they can then read all its past posts, which cannot be taken back: confirm the users and the channel with the user first. Mattermost posts a notice in the channel. Returns who was added, who already was a member, and who was not added and why.',
+      'Add users to a public or private channel. In a private channel they can then read all its past posts, and so can a guest in a public channel; this cannot be taken back: confirm the users and the channel with the user first. Mattermost posts a notice in the channel. Returns who was added, who already was a member, and who was not added and why.',
     joinChannel: 'Join a public channel. Mattermost posts a notice in the channel that you joined. Private channels cannot be joined with this tool. Does nothing if you have already joined.',
     memberChannel: 'A channel ID, team/channel, or channel name. Not a DM or group DM.',
     memberUsers: (max: number) => `Users to add, each a user ID or @username (up to ${max}). They must be in the channel's team.`,

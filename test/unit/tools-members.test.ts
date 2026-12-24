@@ -20,7 +20,7 @@ function setup() {
   const ctx = makeApp({}, async (input, init) => {
     const req = new Request(input, init);
     const path = new URL(req.url).pathname.replace('/api/v4', '');
-    if (req.method === 'POST' || req.method === 'PUT') bodies[path] = await req.clone().text().then((t) => (t ? JSON.parse(t) : undefined));
+    if (req.method === 'POST' || req.method === 'PUT') bodies[path] = await req.clone().json().catch(() => undefined);
     hits.push(`${req.method} ${path}`);
     const r = routes[`${req.method} ${path}`];
     if (!r) return Response.json({ id: 'not_found' }, { status: 404 });
@@ -158,15 +158,18 @@ describe('add_channel_members', () => {
     const r = await add(['@ann']);
     expect(r.isError).toBe(true);
     expect(r.text).toContain('No one was added.');
+    expect(r.text).toContain('this may be a temporary Mattermost failure');
     expect(r.text.includes('join_channel')).toBe(hint);
     expect(adds()).toBe(0);
   });
 
   test.each([
-    ['an outage', () => new Response('', { status: 503 }), [`Unknown whether added (1): @ben (user_id: ${id('b')})`, `Not tried (1): @dan (user_id: ${id('d')})`]],
-    ['a rate limit', () => new Response('', { status: 429 }), [`Not tried (2): @ben (user_id: ${id('b')}), @dan (user_id: ${id('d')})`]],
-  ])('stops at %s and tells what is unknown and what was not tried', async (_, failing, want) => {
+    ['an outage', () => new Response('', { status: 503 }), 'upstream_unavailable', [`Unknown whether added (1): @ben (user_id: ${id('b')})`, `Not tried (1): @dan (user_id: ${id('d')})`]],
+    ['a rate limit', () => new Response('', { status: 429 }), 'rate_limited', [`Not tried (2): @ben (user_id: ${id('b')}), @dan (user_id: ${id('d')})`]],
+    ['a revoked login', () => new Response('', { status: 401 }), 'reauthorize', [`Not tried (2): @ben (user_id: ${id('b')}), @dan (user_id: ${id('d')})`]],
+  ])('stops at %s and tells what is unknown and what was not tried', async (_, failing, outcome, want) => {
     base({ type: 'P' });
+    routes['POST /oauth/access_token'] = () => err(404, 'api.oauth.get_access_token.refresh_token.app_error');
     routes[MEMBERS] = async (r) => ((await r.json()).user_id === id('b') ? failing() : Response.json({}, { status: 201 }));
     const r = await add(['@ann', '@ben', '@dan']);
     expect(r.isError).toBe(true);
@@ -174,6 +177,8 @@ describe('add_channel_members', () => {
     for (const line of want) expect(r.text.split('\n')).toContain(line);
     expect(r.text).toContain('Stopped here.');
     expect(adds()).toBe(2);
+    const logged = vi.mocked(process.stdout.write).mock.calls.map(([l]) => JSON.parse(String(l)));
+    expect(logged).toContainEqual(expect.objectContaining({ event: 'tool_interrupted', mm_user_id: 'u1', tool: 'add_channel_members', outcome }));
   });
 
   test('says the past posts may be readable when the only add ended in an outage', async () => {
@@ -182,18 +187,13 @@ describe('add_channel_members', () => {
     expect((await add(['@ann'])).text).toContain('If the user whose result is unknown was added');
   });
 
-  test('an outage while looking users up is returned as it is, with nothing added', async () => {
+  test.each([
+    ['looking users up', 'GET /users/username/ben'],
+    ['reading who is a member', `${MEMBERS}/ids`],
+  ])('an outage while %s is returned as it is, with nothing added', async (_, route) => {
     base();
-    routes['GET /users/username/ben'] = () => new Response('', { status: 503 });
+    routes[route] = () => new Response('', { status: 503 });
     const r = await add(['@ann', '@ben']);
-    expect(r).toEqual({ isError: true, text: 'Cannot connect to Mattermost for the moment. Wait a while and retry.' });
-    expect(adds()).toBe(0);
-  });
-
-  test('an outage while reading who is a member is returned as it is, with nothing added', async () => {
-    base();
-    routes[`${MEMBERS}/ids`] = () => new Response('', { status: 503 });
-    const r = await add(['@ann']);
     expect(r).toEqual({ isError: true, text: 'Cannot connect to Mattermost for the moment. Wait a while and retry.' });
     expect(adds()).toBe(0);
   });

@@ -60,7 +60,7 @@ async function addMembers(mm: Mm, uid: string, args: { channel: string; users: s
   // Not telling members from the reply to the add: Mattermost answers 201 for someone who already was one.
   const members = found.size
     ? await worded(mm.call<{ user_id: string }[]>(uid, 'POST', `/channels/${ch.id}/members/ids`, [...found.keys()]), {
-      id: [[403, PERMISSION, `${msg().members.cannotAdd}${isPublic(ch) ? msg().members.joinFirst : ''}`]],
+      id: [[403, PERMISSION, `${msg().members.cannotAdd}${isPublic(ch) ? msg().members.joinFirst : ''}${msg().common.retry}${msg().common.askAdmin}`]],
     })
     : [];
   const was = new Set(members.map((m) => m.user_id));

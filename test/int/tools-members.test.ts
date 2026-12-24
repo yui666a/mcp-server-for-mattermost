@@ -5,7 +5,7 @@ import { intApp, mcpAuthorize, mmLoginCookie, requireMm, type Cred } from './hel
 const e = await requireMm();
 
 const REDIRECT = 'http://127.0.0.1:8123/cb';
-const TAG = `laneb${randomBytes(5).toString('hex')}`;
+const TAG = `zm${randomBytes(5).toString('hex')}`;
 type Call = (name: string, args: Record<string, unknown>) => Promise<{ error: boolean; text: string }>;
 
 async function mmApi<T>(token: string, method: string, path: string, body?: unknown): Promise<T> {
@@ -82,8 +82,8 @@ beforeAll(async () => {
 
 afterAll(async () => {
   // Not stopping at the first failure: every channel and user made has to go. One archived by a test is refused a second time.
-  const done = await Promise.allSettled(channels.map((id) => fetch(`${e.mmUrl}/api/v4/channels/${id}`, { method: 'DELETE', headers: { authorization: `Bearer ${e.adminToken}` } })));
-  done.push(...await Promise.allSettled(users.map((id) => mmApi(e.adminToken, 'DELETE', `/users/${id}`))) as never[]);
+  const done: PromiseSettledResult<unknown>[] = await Promise.allSettled(channels.map((id) => fetch(`${e.mmUrl}/api/v4/channels/${id}`, { method: 'DELETE', headers: { authorization: `Bearer ${e.adminToken}` } })));
+  done.push(...await Promise.allSettled(users.map((id) => mmApi(e.adminToken, 'DELETE', `/users/${id}`))));
   vi.restoreAllMocks();
   const failed = done.find((d) => d.status === 'rejected');
   if (failed) throw failed.reason;
