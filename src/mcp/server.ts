@@ -4,6 +4,7 @@ import { z, type ZodRawShape } from 'zod';
 import { strictArgs } from './args.ts';
 import { registerMarkReadTool } from './mark-read.ts';
 import { registerChannelTools } from './tools-channels.ts';
+import { registerDraftTools } from './tools-drafts.ts';
 import { registerEmojiTools } from './tools-emoji.ts';
 import { registerMemberTools } from './tools-members.ts';
 import { registerReadTools } from './tools-read.ts';
@@ -44,5 +45,6 @@ export function buildServer(ctx: ToolContext): McpServer {
   registerThreadTools(server, ctx);
   registerChannelTools(server, ctx);
   registerMemberTools(server, ctx);
+  registerDraftTools(server, ctx);
   return server;
 }

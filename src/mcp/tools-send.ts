@@ -8,7 +8,7 @@ import { MmError, RateLimited, Reauthorize } from '../mattermost/client.ts';
 import { MAX_OPEN_UPLOAD_URLS, type HeldFile, type Store } from '../store.ts';
 import { msg } from '../i18n/index.ts';
 import { idArg } from './args.ts';
-import { bodyCutNote, indented, InputError, oneLine, truncate, unformat, type MmPost } from './format.ts';
+import { bodyCutNote, indented, InputError, oneLine, truncate, unformat, type MmFileInfo, type MmPost } from './format.ts';
 import { lookPosted, postOnce } from './post.ts';
 import { myTeams, NoDirectChannel, resolveChannel, teamNameOf, type ChannelRef, type Mm, type MmChannel, type ResolvedChannel } from './resolve.ts';
 import { guarded, text, type ToolContext } from './tool.ts';
@@ -358,15 +358,14 @@ const draftSchema = () => ({
   overwrite: z.boolean().optional().describe(msg().descriptions.draftOverwrite),
 });
 type DraftArgs = { channel: string; message: string; root_id?: string; overwrite?: boolean };
-type Draft = {
-  channel_id: string; root_id: string; message: string; type?: string; file_ids?: string[];
+export type Draft = {
+  channel_id: string; root_id: string; message: string; update_at: number; type?: string; file_ids?: string[]; metadata?: { files?: MmFileInfo[] };
   priority?: { priority?: string; requested_ack?: boolean; persistent_notifications?: boolean };
 };
 const DRAFTS_DISABLED = 'api.drafts.disabled.app_error';
 const disabled = (): [number, string, string] => [501, DRAFTS_DISABLED, msg().send.draftSyncDisabled];
 
-// Refused rather than saved: with sync off the webapp neither loads the draft nor shows its own unsent text to the check below.
-async function syncDraftsOff(mm: Mm, uid: string): Promise<boolean> {
+export async function syncDraftsOff(mm: Mm, uid: string): Promise<boolean> {
   try {
     return (await mm.call<{ value: string }>(uid, 'GET', '/users/me/preferences/advanced_settings/name/sync_drafts')).value === 'false';
   } catch (e) {
@@ -491,6 +490,7 @@ async function clearLocked(quick: Mm, uid: string, ch: ChannelRef, rootId: strin
 }
 
 export async function saveDraft(mm: Mm, uid: string, args: DraftArgs): Promise<CallToolResult> {
+  // Refused rather than saved: with sync off the webapp neither loads the draft nor shows its own unsent text to the check below.
   // Checked before resolving rather than after: resolving may create the DM, and with sync off the call fails anyway.
   if (await syncDraftsOff(mm, uid)) {
     throw new InputError(msg().send.draftSyncOffRefused);
@@ -520,7 +520,7 @@ export async function saveDraft(mm: Mm, uid: string, args: DraftArgs): Promise<C
     ].join('\n'));
 }
 
-async function listDrafts(mm: Mm, uid: string, ch: Pick<ChannelRef, 'teamId'>): Promise<Draft[]> {
+export async function listDrafts(mm: Mm, uid: string, ch: Pick<ChannelRef, 'teamId'>): Promise<Draft[]> {
   const list = await worded(draftsOf(mm, uid, ch), { id: [disabled()] });
   if (!list) throw new InputError(msg().send.noTeamForDrafts);
   return list;

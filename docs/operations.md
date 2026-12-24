@@ -8,7 +8,7 @@ The commands assume the `compose.yml` example in [deployment.md](deployment.md) 
 
 With the operator's account, connect to `<PUBLIC_URL>/mcp` from each MCP client you plan to use (claude.ai, Claude Code, Codex CLI and so on).
 
-- Call each of the 18 read tools (`search_posts`, `search_files`, `read_channel`, `read_thread`, `search_channels`, `search_users`, `get_user`, `get_post`, `get_file`, `list_saved_posts`, `list_my_channels`, `list_my_teams`, `get_channel`, `list_channel_members`, `get_unreads`, `get_mentions`, `list_scheduled_messages`, `search_emoji`) once, and confirm none of them returns an error
+- Call each of the 19 read tools (`search_posts`, `search_files`, `read_channel`, `read_thread`, `search_channels`, `search_users`, `get_user`, `get_post`, `get_file`, `list_saved_posts`, `list_my_channels`, `list_my_teams`, `get_channel`, `list_channel_members`, `get_unreads`, `get_mentions`, `list_scheduled_messages`, `list_drafts`, `search_emoji`) once, and confirm none of them returns an error
   - `get_unreads` prints the CRT decision line at the top of its output (for example `Collapsed threads (CRT): on (Server setting: …)`)
   - If `search_files` returns "File search is turned off on this Mattermost", file search is disabled in the Mattermost System Console. Ask the Mattermost administrator to enable it if you want to use it
 - Check per client that the image from `get_file` reaches the client. The integration tests do not use a client, so this is the only place to check it
@@ -22,7 +22,7 @@ With the operator's account, connect to `<PUBLIC_URL>/mcp` from each MCP client 
   3. Change the body with `edit_message` and confirm on screen that it changed. Delete it with `delete_message` and confirm on screen that it is gone
   4. `create_channel` cannot be checked inside the DM and leaves a channel behind, so do not call it here (the integration tests cover it)
   5. Note the header of the DM with `get_channel`, change it with `update_channel`, and confirm on screen that it changed. Put the noted header back (an empty string if there was none). The system messages about the changes stay in the DM
-  6. Save a draft with `save_draft`, open the DM, and confirm it appears in the input box. Do not send it; empty the input box on screen to delete the draft
+  6. Save a draft with `save_draft`, open the DM, and confirm it appears in the input box and in the output of `list_drafts`. Do not send it; empty the input box on screen to delete the draft
   7. Post with `send_message` and `files` (for example `{"name":"check.txt","content_text":"attachment check"}`), and confirm the attachment appears on screen. When confirmed, delete it with `delete_message`
   8. From a client that can run commands on the PC (Claude Code, Codex CLI and so on), issue a URL for `@<operator's username>` with `prepare_upload` and send an image of a few MB with `curl`. Pass the returned `file_id` to `file_ids` of `send_message` to post it, and confirm the attachment appears on screen. Also confirm that sending to the same URL again returns 404. Then pass that `file_id` to `prepare_download` to issue a URL, and confirm that the file saved with `curl` has the same bytes as the image sent, and that fetching the same URL again returns 404. When confirmed, delete it with `delete_message`
 - Check scheduled messages only inside the operator's own DM. Make the bodies differ from the bodies sent in the other steps and from each other (with the same body, the matching on retry could mistake one post for another)

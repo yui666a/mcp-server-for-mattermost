@@ -57,6 +57,7 @@ Mattermost は公式の MCP サーバーを [Mattermost Agents プラグイン](
 | `update_channel` | チャンネルの目的とヘッダーを変え（DM とグループ DM はヘッダーだけ）、変更前の値を返す |
 | `edit_message` / `delete_message` | 自分の投稿を編集する、削除する |
 | `save_draft` | 本人が画面から送る Mattermost の下書きとして保存する。`@ユーザー名` の DM や `@a,b` のグループ DM が無ければ作る。同じ本文を `send_message` で送ると消える（画面で添付を付けた下書きは消えない） |
+| `list_drafts` | 保存済みの自分の下書きを、全チーム分、最終編集の新しい順に一覧する。`channel`（返信の下書きなら `root_id` も）を渡すと、その 1 件を本文を切らずに返す |
 | `schedule_message` | 投稿を予約する（1 分後から 30 日後まで）。`@ユーザー名` の DM や `@a,b` のグループ DM が無ければ作る。`prepare_upload` でアップロードしたファイルを添付できる |
 | `list_scheduled_messages` | 自分の予約を、状態、添付するファイル、パーマリンクとともに一覧する。`id` を渡すとその 1 件を本文を切らずに返す |
 | `update_scheduled_message` / `cancel_scheduled_message` | 待機中の予約を変える、取り消す |

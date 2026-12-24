@@ -56,6 +56,7 @@ This project targets the other case:
 | `update_channel` | Change a channel's purpose or header (for a DM or group DM, only the header), returning the previous values |
 | `edit_message` / `delete_message` | Edit or delete the user's own post |
 | `save_draft` | Save a Mattermost draft for the user to send from the UI (creates the DM for `@username` or the group DM for `@a,b` if it does not exist yet); sending the same text with `send_message` clears it unless the user added attachments in the UI |
+| `list_drafts` | List the user's saved drafts in all teams, last edited first; given a `channel` (and `root_id` for a reply draft), return that one with its full text |
 | `schedule_message` | Schedule a post for a later time (1 minute to 30 days ahead), creating the DM for `@username` or the group DM for `@a,b` if it does not exist yet, optionally with files uploaded through `prepare_upload` |
 | `list_scheduled_messages` | List the user's scheduled posts with status, attached files, and permalink; given an `id`, return that one with its full text |
 | `update_scheduled_message` / `cancel_scheduled_message` | Change or cancel a pending scheduled post |

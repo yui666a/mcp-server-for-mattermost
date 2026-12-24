@@ -396,6 +396,22 @@ export const en = {
     checkBody: 'You can check the body by passing id to list_scheduled_messages.',
     cancelled: 'Scheduled message cancelled.',
   },
+  drafts: {
+    listHead: 'Your drafts (last edited first)',
+    updatedHead: 'Drafts edited after the previous page (may include ones already shown on earlier pages):',
+    rest: (n: number) => `(${plural(n, 'more draft was', 'more drafts were')} edited and did not fit on this page. Start again from the first page without a cursor.)`,
+    none: 'No drafts.',
+    head: (channelId: string, rootId: string) => `--- draft: channel_id: ${channelId}${rootId && `, reply to post_id: ${rootId}`}`,
+    edited: (t: string) => `last edited: ${t}`,
+    bodyCut: '(The body was cut at its first 200 characters. Pass channel (and root_id for a reply draft) to list_drafts to see the full text)',
+    fileUnknown: (id: string) => `file_id: ${id} (no information; it may have been deleted or already posted)`,
+    priority: (name: string, ack: boolean, persistent: boolean) =>
+      `priority: ${name || 'standard'}${ack ? ', acknowledgement requested' : ''}${persistent ? ', persistent notifications' : ''}`,
+    burnOnRead: 'burn-on-read: on (the post disappears after being read)',
+    notFound: "No draft is saved for this destination. For a reply draft, pass the post_id of the thread root as root_id; for the draft in the channel's input box, leave root_id out. Call list_drafts without channel to see all drafts.",
+    rootNeedsChannel: 'root_id needs channel. Pass the channel of the thread too.',
+    syncOff: 'Draft sync is turned off in your Mattermost settings, so the drafts here may be old, and text being written on the screen is not included.',
+  },
   scheduler: {
     unknown: 'It is unknown whether this was posted. Check in Mattermost.',
     late: 'Not posted because the scheduled time was more than 1 hour ago.',
@@ -669,6 +685,10 @@ export const en = {
     scheduleMessage: 'Schedule a post for a given time. Attach files only via file_ids (from prepare_upload).',
     listScheduledId: 'Return only this scheduled message, with its full text.',
     listScheduled: 'List your scheduled messages by scheduled time, with status and failure reason.',
+    listDrafts:
+      'List your saved drafts, last edited first. Pass channel to get one draft with its full text (the list may cut the text and indents lines after the first). What the read tools return leaves out characters that are not displayed and kanji variant selectors, except those emoji or spelling need, so copying it removes them. Drafts with only attachments are not saved on the server and do not appear.',
+    listDraftsChannel: 'Return only the draft for this channel, with its full text. A channel ID, team/channel, channel name, @username (DM), or @a,b (group DM).',
+    listDraftsRootId: 'post_id of the thread root, to get a reply draft. Needs channel.',
     updateMessage: 'New message, replacing the whole text',
     updateScheduled:
       'Change the text or time of your pending scheduled message. Before changing the text, always get the full text by passing id to list_scheduled_messages (the list may cut the text and indents lines after the first). What the read tools return leaves out characters that are not displayed and kanji variant selectors, except those emoji or spelling need, so copying it removes them. Destination and attachments cannot change; cancel and schedule again.',

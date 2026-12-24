@@ -8,7 +8,7 @@
 
 作業者のアカウントで、使う予定の MCP クライアント（claude.ai、Claude Code、Codex CLI など）から `<PUBLIC_URL>/mcp` に接続する。
 
-- 読み取り系の 18 ツール（`search_posts`、`search_files`、`read_channel`、`read_thread`、`search_channels`、`search_users`、`get_user`、`get_post`、`get_file`、`list_saved_posts`、`list_my_channels`、`list_my_teams`、`get_channel`、`list_channel_members`、`get_unreads`、`get_mentions`、`list_scheduled_messages`、`search_emoji`）を 1 回ずつ呼び、エラーにならない
+- 読み取り系の 19 ツール（`search_posts`、`search_files`、`read_channel`、`read_thread`、`search_channels`、`search_users`、`get_user`、`get_post`、`get_file`、`list_saved_posts`、`list_my_channels`、`list_my_teams`、`get_channel`、`list_channel_members`、`get_unreads`、`get_mentions`、`list_scheduled_messages`、`list_drafts`、`search_emoji`）を 1 回ずつ呼び、エラーにならない
   - `get_unreads` は、出力の先頭に CRT の判定の行（`スレッドの折りたたみ（CRT）: 有効（サーバー設定: …）` など）が出る
   - `search_files` が「ファイルの検索が無効になっています」を返したら、Mattermost のシステムコンソールでファイル検索が無効にされている。使うなら有効にするよう、Mattermost の管理者に頼む
 - `get_file` の画像がクライアントに届くかを、クライアントごとに確かめる。結合テストはクライアントを使わないので、ここでしか確かめられない
@@ -22,7 +22,7 @@
   3. `edit_message` で本文を変え、画面で変わったことを見る。`delete_message` で消し、画面から消えたことを見る
   4. `create_channel` は DM の中では確かめられず、チャンネルが残るので、ここでは呼ばない（結合テストで確かめる）
   5. `get_channel` で DM のヘッダーを控え、`update_channel` で変えて、画面で変わったことを見る。控えたヘッダーに戻す（無かったなら空文字）。変更のシステムメッセージは DM に残る
-  6. `save_draft` で下書きを保存し、DM を開いて入力欄に出ることを見る。送信せず、画面で入力欄を空にして下書きを消す
+  6. `save_draft` で下書きを保存し、DM を開いて入力欄に出ることと、`list_drafts` の出力に出ることを見る。送信せず、画面で入力欄を空にして下書きを消す
   7. `send_message` に `files`（例 `{"name":"check.txt","content_text":"attachment check"}`）を付けて投稿し、画面に添付が出ることを見る。確かめたら `delete_message` で消す
   8. PC でコマンドを実行できるクライアント（Claude Code、Codex CLI など）から、`prepare_upload` で `@<作業者のユーザー名>` の URL を発行し、数 MB の画像を `curl` で送る。返った `file_id` を `send_message` の `file_ids` に渡して投稿し、画面に添付が出ることを見る。同じ URL へもう一度送ると 404 になることも見る。続けて、その `file_id` を `prepare_download` に渡して URL を発行し、`curl` で保存したファイルが送った画像と同じバイト列であることと、同じ URL でもう一度取ると 404 になることを見る。確かめたら `delete_message` で消す
 - 予約投稿を、作業者自身の DM の中だけで確かめる。本文は、ほかの手順で送った本文とも互いとも違うものにする（同じ本文だと、やり直しの照合が別の投稿と取り違えうる）
