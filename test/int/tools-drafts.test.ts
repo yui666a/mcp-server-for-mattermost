@@ -112,6 +112,7 @@ test('pages through the drafts without repeating or missing one', async () => {
 test('returns the full text of one draft, and of the reply draft in the same channel', async () => {
   expect((await list({ channel: `team-a/dr-a-${TAG}` })).content[0].text.endsWith(`\n${TAG} a\n${'あ'.repeat(250)}`)).toBe(true);
   expect((await list({ channel: a.id, root_id: root })).content[0].text.endsWith(`\n${TAG} reply`)).toBe(true);
+  expect((await list({ channel: b.id })).content[0].text.endsWith(`\n${TAG} b`)).toBe(true);
   const none = await list({ channel: b.id, root_id: root });
   expect(none.isError).toBe(true);
   expect(none.content[0].text).toContain('No draft is saved for this destination.');

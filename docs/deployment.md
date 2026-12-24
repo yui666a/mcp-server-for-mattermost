@@ -33,7 +33,7 @@ Before running on any other version, pass the integration tests on that version 
 |---|---|---|
 | Version | 11.7.15 (the version the integration tests passed on) | On an unverified version, the assumptions about token reuse and refresh may not hold |
 | `ServiceSettings.EnableOAuthServiceProvider` | `true` ("Enable OAuth 2.0 Service Provider" under Integrations > Integration Management in the System Console) | You cannot create the OAuth app, so no one can log in |
-| `ServiceSettings.AllowSyncedDrafts` | `true` (the default) | `save_draft` only returns "Draft sync is disabled on this server." |
+| `ServiceSettings.AllowSyncedDrafts` | `true` (the default) | `save_draft` and `list_drafts` only return "Draft sync is disabled on this server." |
 | `FileSettings.EnableFileAttachments` and `MaxFileSize` | `true`, and larger than the attachment limits (128KiB for `files` of `send_message`, `UPLOAD_MAX_BYTES` for `prepare_upload`) | Attachments of `send_message` and uploads to the `prepare_upload` URL fail |
 | `SqlSettings.DataSourceReplicas` and `DataSourceSearchReplicas` | Empty (and not added through environment variables such as `MM_SQLSETTINGS_DATASOURCEREPLICAS`) | The window between `save_draft` checking for an existing draft and saving widens by the replica lag, and a draft the user wrote in the UI in the meantime can be overwritten |
 | `PrivacySettings.UseAnonymousURLs` | `false` (the default) | Mattermost replaces the channel name, so repeating a `create_channel` call whose response was lost can create a second channel |

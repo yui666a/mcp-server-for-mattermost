@@ -33,7 +33,7 @@ OAuth の挙動は Mattermost 11.7.15 で実測している（[measurements-ja.m
 |---|---|---|
 | バージョン | 11.7.15（結合テストを通した版） | 未検証の版では、トークンの再利用やリフレッシュの前提が崩れうる |
 | `ServiceSettings.EnableOAuthServiceProvider` | `true`（System Console の Integrations > Integration Management の「Enable OAuth 2.0 Service Provider」） | OAuth アプリを作れず、ログインできない |
-| `ServiceSettings.AllowSyncedDrafts` | `true`（既定） | `save_draft` が「このサーバーでは下書きの同期が無効です。」を返すだけになる |
+| `ServiceSettings.AllowSyncedDrafts` | `true`（既定） | `save_draft` と `list_drafts` が「このサーバーでは下書きの同期が無効です。」を返すだけになる |
 | `FileSettings.EnableFileAttachments` と `MaxFileSize` | `true`、かつ添付の上限（`send_message` の `files` は 128KiB、`prepare_upload` は `UPLOAD_MAX_BYTES`）より大きい | `send_message` の添付と `prepare_upload` の URL へのアップロードが失敗する |
 | `SqlSettings.DataSourceReplicas` と `DataSourceSearchReplicas` | 空（環境変数 `MM_SQLSETTINGS_DATASOURCEREPLICAS` などでも足していない） | `save_draft` が既存の下書きを確かめてから保存するまでの窓がレプリカの遅れの分だけ広がり、その間に本人が画面で書いた下書きを上書きしうる |
 | `PrivacySettings.UseAnonymousURLs` | `false`（既定） | Mattermost がチャンネルの名前を置き換えるので、応答を受け取れなかった `create_channel` をやり直すと、2 つ目のチャンネルができうる |

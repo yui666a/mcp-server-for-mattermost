@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { formatTime } from '../../src/mcp/format.ts';
-import { makeApp } from './helpers.ts';
+import { makeApp, SLOW, SLOW_TEST } from './helpers.ts';
 
 type Route = (req: Request) => unknown;
 let routes: Record<string, Route>;
@@ -41,15 +41,16 @@ function setup() {
   if (typeof rec !== 'object') throw new Error('code not consumed');
   const { accessToken } = ctx.store.createGrant({ mmUserId: ME, clientId: 'c1', scope: 'mattermost', resource: ctx.config.resource, fromCodeHash: rec.codeHash });
   ctx.store.putMmCred(ME, 'mm-access', 'mm-refresh');
-  const rpc = async (method: string, params: object) => (await ctx.req.post('/mcp')
+  const post = (method: string, params: object) => ctx.req.post('/mcp')
     .set({ authorization: `Bearer ${accessToken}`, accept: 'application/json, text/event-stream', 'content-type': 'application/json' })
-    .send(JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }))).body;
+    .send(JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }));
+  const rpc = async (method: string, params: object) => (await post(method, params)).body;
   const list = async (args: Record<string, unknown> = {}, isError = false): Promise<string> => {
     const { result } = await rpc('tools/call', { name: 'list_drafts', arguments: args });
     expect(result.isError ?? false, result.content[0].text).toBe(isError);
     return result.content[0].text;
   };
-  return { list, rpc };
+  return { list, rpc, post };
 }
 
 const err = (status: number, errorId: string) => () => Response.json({ id: errorId, message: 'server text' }, { status });
@@ -214,6 +215,23 @@ describe('list_drafts without channel', () => {
     expect(out).toContain(`--- draft: channel_id: ${id('z')}\nlast edited:`);
   });
 
+  test('stops rather than giving up on the partner\'s name when the client goes away', async () => {
+    drafts(T1, [draft(DM, 1)]);
+    routes['POST /users/ids'] = (req) => new Promise((_, fail) => req.signal.addEventListener('abort', () => fail(req.signal.reason)));
+    const pending = setup().post('tools/call', { name: 'list_drafts', arguments: {} });
+    void pending.then(() => undefined, () => undefined);
+    await vi.waitFor(() => expect(hits).toContain('POST /users/ids'), SLOW);
+    pending.abort();
+    const outcome = () => vi.mocked(process.stdout.write).mock.calls.map(([l]) => JSON.parse(String(l))).find((l) => l.event === 'tool_call')?.outcome;
+    await vi.waitFor(() => expect(outcome()).toBe('upstream_unavailable'), SLOW);
+  }, SLOW_TEST);
+
+  test('fails on a rate limit while reading the partner\'s name, as list_my_channels does', async () => {
+    drafts(T1, [draft(DM, 1)]);
+    routes['POST /users/ids'] = () => new Response(null, { status: 429, headers: { 'x-ratelimit-reset': '7' } });
+    expect(await setup().list({}, true)).toContain('Too many calls');
+  });
+
   test('refuses root_id without channel', async () => {
     expect(await setup().list({ root_id: ROOT }, true)).toContain('root_id needs channel');
     expect(hits).toEqual([]);
@@ -234,9 +252,9 @@ describe('list_drafts with channel', () => {
     ].join('\n'));
   });
 
-  test('returns the reply draft for root_id', async () => {
+  test.each([['as it is', ROOT], ['in upper case', ROOT.toUpperCase()]])('returns the reply draft for root_id given %s', async (_, root_id) => {
     drafts(T1, [draft(TOWN, 2), draft(TOWN, 1, { root_id: ROOT, message: 'reply' })]);
-    const out = await setup().list({ channel: TOWN, root_id: ROOT });
+    const out = await setup().list({ channel: TOWN, root_id });
     expect(out).toContain(`reply to post_id: ${ROOT}`);
     expect(out.endsWith('\nreply')).toBe(true);
   });
