@@ -42,12 +42,12 @@ const createSchema = () => ({
 type CreateArgs = { type: keyof typeof TYPES; name: string; display_name: string; team?: string; purpose?: string; header?: string };
 
 // Not every failure: after a refusal or before the request went out, nothing was done. Not an aborted call either: there is no one left to read the output.
-const mayHaveRun = (e: unknown): boolean => (e instanceof RateLimited
+export const mayHaveRun = (e: unknown): boolean => (e instanceof RateLimited
   ? e.doubt
   : (e instanceof Reauthorize || (e instanceof UpstreamUnavailable && !(e instanceof CallAborted))) && e.sent);
 
 // Not an InputError: tool_call would count an outage as input the tool refused.
-function unsure(uid: string, tool: string, e: unknown, lines: string[]): CallToolResult {
+export function unsure(uid: string, tool: string, e: unknown, lines: string[]): CallToolResult {
   log('tool_interrupted', { mm_user_id: uid, tool, outcome: failure(e).outcome });
   return text([failureText(e), ...lines].join('\n'), true);
 }
