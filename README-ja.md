@@ -38,6 +38,7 @@ Mattermost は公式の MCP サーバーを [Mattermost Agents プラグイン](
 | `list_saved_posts` | 自分が保存した（フラグを付けた）投稿を新しい順に一覧する |
 | `search_channels` | 名前でチャンネル（公開、参加している非公開、DM、グループ DM）を探す |
 | `list_my_channels` | 参加しているチャンネルを最終投稿の新しい順に一覧する |
+| `list_my_teams` | 参加しているチームを、チーム名、表示名、ID、説明とともに一覧する |
 | `get_channel` | チャンネルの種類、目的、ヘッダー、メンバー数、ピン留めされた投稿を読む |
 | `list_channel_members` | 読む権限のあるチャンネル（通常は参加しているチャンネル）のメンバーを、ユーザー名の順に一覧する |
 | `get_unreads` | 未読のあるチャンネルと、スレッドの折りたたみが有効なら未読のスレッドを一覧する |
@@ -56,6 +57,7 @@ Mattermost は公式の MCP サーバーを [Mattermost Agents プラグイン](
 | `update_channel` | チャンネルの目的とヘッダーを変え（DM とグループ DM はヘッダーだけ）、変更前の値を返す |
 | `edit_message` / `delete_message` | 自分の投稿を編集する、削除する |
 | `save_draft` | 本人が画面から送る Mattermost の下書きとして保存する。`@ユーザー名` の DM や `@a,b` のグループ DM が無ければ作る。同じ本文を `send_message` で送ると消える（画面で添付を付けた下書きは消えない） |
+| `list_drafts` | 保存済みの自分の下書きを、全チーム分、最終編集の新しい順に一覧する。`channel`（返信の下書きなら `root_id` も）を渡すと、その 1 件を本文を切らずに返す |
 | `schedule_message` | 投稿を予約する（1 分後から 30 日後まで）。`@ユーザー名` の DM や `@a,b` のグループ DM が無ければ作る。`prepare_upload` でアップロードしたファイルを添付できる |
 | `list_scheduled_messages` | 自分の予約を、状態、添付するファイル、パーマリンクとともに一覧する。`id` を渡すとその 1 件を本文を切らずに返す |
 | `update_scheduled_message` / `cancel_scheduled_message` | 待機中の予約を変える、取り消す |

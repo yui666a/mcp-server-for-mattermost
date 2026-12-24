@@ -143,7 +143,7 @@ export const en = {
     inChannelNotFound: (spec: string) =>
       `Channel "${spec}" was not found. If the name may be wrong, check it with search_channels. Private channels you have not joined and archived channels cannot be found by name (for an archived channel you were in, ask the user for its ID and give the ID in in: to search it).`,
     inTeamNotFound: (spec: string) =>
-      `The team of channel "${spec}" was not found. If the team name is wrong, check the teams you belong to with list_my_channels (the team name is at the start of each channel's line).`,
+      `The team of channel "${spec}" was not found. If the team name is wrong, check the teams you belong to with list_my_teams.`,
     inChannelForbidden: (spec: string, example: string) => `You do not have permission to view channel "${spec}" (${example}).`,
     inChannelIdNotFound: (spec: string) => `Channel "${spec}" was not found. If the ID is wrong, check it with search_channels.`,
     tooManyFilters: (max: number) =>
@@ -176,6 +176,9 @@ export const en = {
     myChannelsMore: 'Continued:',
     noMyChannels: 'You belong to no channels.',
     myChannelsRest: (n: number) => `(${plural(n, 'more channel was', 'more channels were')} updated and did not fit on this page. Start again from the first page without a cursor.)`,
+    myTeamsHead: 'Teams you belong to (by name)',
+    myTeamDescription: (description: string) => `description: ${description}`,
+    noMyTeams: 'You belong to no team.',
     typeLine: (kind: string) => `Type: ${kind}`,
     purposeLabel: 'Purpose',
     headerLabel: 'Header',
@@ -391,6 +394,22 @@ export const en = {
     updated: 'Scheduled message updated.',
     checkBody: 'You can check the body by passing id to list_scheduled_messages.',
     cancelled: 'Scheduled message cancelled.',
+  },
+  drafts: {
+    listHead: 'Your drafts (last edited first)',
+    updatedHead: 'Drafts edited after the previous page (may include ones already shown on earlier pages):',
+    rest: (n: number) => `(${plural(n, 'more draft was', 'more drafts were')} edited and did not fit on this page. Start again from the first page without a cursor.)`,
+    none: 'No drafts.',
+    head: (channelId: string, rootId: string) => `--- draft: channel_id: ${channelId}${rootId && `, reply to post_id: ${rootId}`}`,
+    edited: (t: string) => `last edited: ${t}`,
+    bodyCut: '(The body was cut at its first 200 characters. Pass channel (and root_id for a reply draft) to list_drafts to see the full text)',
+    fileUnknown: (id: string) => `file_id: ${id} (no information; it may have been deleted or already posted)`,
+    priority: (name: string, ack: boolean, persistent: boolean) =>
+      `priority: ${name || 'standard'}${ack ? ', acknowledgement requested' : ''}${persistent ? ', persistent notifications' : ''}`,
+    burnOnRead: 'burn-on-read: on (the post disappears after being read)',
+    notFound: "No draft is saved for this destination. For a reply draft, pass the post_id of the thread root as root_id; for the draft in the channel's input box, leave root_id out. Call list_drafts without channel to see all drafts.",
+    rootNeedsChannel: 'root_id needs channel. Pass the channel of the thread too.',
+    syncOff: 'Draft sync is turned off in your Mattermost settings, so the drafts here may be old, and text being written on the screen is not included.',
   },
   scheduler: {
     unknown: 'It is unknown whether this was posted. Check in Mattermost.',
@@ -635,6 +654,7 @@ export const en = {
     readThread: "Read a thread's root post and replies, oldest first. post_id can be any post in the thread.",
     searchChannels: 'Find channels by name (public, private ones you joined, DMs, group DMs).',
     listMyChannels: 'List channels you belong to, most recent post first. Archived channels are excluded.',
+    listMyTeams: 'List teams you belong to, with their names, display names, team_ids and descriptions.',
     getChannel:
       "Read a channel's type, purpose, header, member count and pinned posts. channel is a channel ID, team/channel, channel name, @username (DM), or @a,b (group DM).",
     listChannelMembers:
@@ -671,6 +691,10 @@ export const en = {
     scheduleMessage: 'Schedule a post for a given time. Attach files only via file_ids (from prepare_upload).',
     listScheduledId: 'Return only this scheduled message, with its full text.',
     listScheduled: 'List your scheduled messages by scheduled time, with status and failure reason.',
+    listDrafts:
+      'List your saved drafts, last edited first. Pass channel to get one draft with its full text (the list may cut the text and indents lines after the first). What the read tools return leaves out characters that are not displayed and kanji variant selectors, except those emoji or spelling need, so copying it removes them. When it does, the text differs and send_message does not delete the draft. Drafts with only attachments and drafts in channels you are not in do not appear.',
+    listDraftsChannel: 'Return only the draft for this channel, with its full text. A channel ID, team/channel, channel name, @username (DM), or @a,b (group DM).',
+    listDraftsRootId: 'post_id of the thread root, to get a reply draft. Needs channel.',
     updateMessage: 'New message, replacing the whole text',
     updateScheduled:
       'Change the text or time of your pending scheduled message. Before changing the text, always get the full text by passing id to list_scheduled_messages (the list may cut the text and indents lines after the first). What the read tools return leaves out characters that are not displayed and kanji variant selectors, except those emoji or spelling need, so copying it removes them. Destination and attachments cannot change; cancel and schedule again.',

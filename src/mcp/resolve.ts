@@ -16,7 +16,7 @@ export type ResolvedChannel = ChannelRef & { raw: MmChannelFull };
 // A subclass rather than converting to a message here: the other tools keep the generic Mattermost error, and only callers that word a channel lookup's 403 and 404 themselves convert it.
 export class ChannelFetchError extends MmError {}
 export class NoDirectChannel extends InputError {}
-export type MmTeam = { id: string; name: string; display_name?: string };
+export type MmTeam = { id: string; name: string; display_name?: string; description?: string };
 type Candidate = { team: string; name: string; id: string };
 
 export class Ambiguous extends InputError {

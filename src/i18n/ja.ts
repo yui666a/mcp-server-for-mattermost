@@ -138,7 +138,7 @@ export const ja: Messages = {
     inChannelNotFound: (spec: string) =>
       `チャンネル「${spec}」が見つかりません。名前の誤りなら search_channels で確かめてください。参加していない非公開チャンネルとアーカイブ済みのチャンネルは名前では見つかりません（アーカイブ済みのチャンネルは、参加していたなら、利用者に ID を確かめて in: に ID で指定すれば検索できます）。`,
     inTeamNotFound: (spec: string) =>
-      `チャンネル「${spec}」のチームが見つかりません。チーム名の誤りなら、list_my_channels で参加しているチームを確かめてください（チーム名はチャンネルの行の先頭に出ます）。`,
+      `チャンネル「${spec}」のチームが見つかりません。チーム名の誤りなら、list_my_teams で参加しているチームを確かめてください。`,
     inChannelForbidden: (spec: string, example: string) => `チャンネル「${spec}」を見る権限がありません（${example}）。`,
     inChannelIdNotFound: (spec: string) => `チャンネル「${spec}」が見つかりません。ID の誤りなら search_channels で確かめてください。`,
     tooManyFilters: (max: number) =>
@@ -171,6 +171,9 @@ export const ja: Messages = {
     myChannelsMore: '続き:',
     noMyChannels: '参加しているチャンネルはありません。',
     myChannelsRest: (n: number) => `（更新されたチャンネルがほかに ${n} 件あり、このページに収まりませんでした。cursor を付けずに最初のページから取り直してください）`,
+    myTeamsHead: '参加しているチーム（名前順）',
+    myTeamDescription: (description: string) => `説明: ${description}`,
+    noMyTeams: '参加しているチームはありません。',
     typeLine: (kind: string) => `種類: ${kind}`,
     purposeLabel: '目的',
     headerLabel: 'ヘッダー',
@@ -386,6 +389,22 @@ export const ja: Messages = {
     updated: '予約を変更しました。',
     checkBody: '本文は list_scheduled_messages に id を渡すと確かめられます。',
     cancelled: '予約を取り消しました。',
+  },
+  drafts: {
+    listHead: '自分の下書き（最終編集の新しい順）',
+    updatedHead: '前のページの後に編集された下書き（前のページまでに出したものを含むことがあります）:',
+    rest: (n: number) => `（編集された下書きがほかに ${n} 件あり、このページに収まりませんでした。cursor を付けずに最初のページから取り直してください）`,
+    none: '下書きはありません。',
+    head: (channelId: string, rootId: string) => `--- 下書き: channel_id: ${channelId}${rootId && `、返信先 post_id: ${rootId}`}`,
+    edited: (t: string) => `最終編集: ${t}`,
+    bodyCut: '（本文を先頭 200 文字で切りました。全文は list_drafts に channel（返信の下書きなら root_id も）を渡すと出ます）',
+    fileUnknown: (id: string) => `file_id: ${id}（情報がありません。削除されたか、投稿済みの可能性があります）`,
+    priority: (name: string, ack: boolean, persistent: boolean) =>
+      `優先度: ${name || 'standard'}${ack ? '、確認の依頼あり' : ''}${persistent ? '、繰り返しの通知あり' : ''}`,
+    burnOnRead: 'burn-on-read: 有効（読まれた後に消える投稿）',
+    notFound: 'この投稿先に保存された下書きはありません。返信の下書きなら、スレッドのルート投稿の post_id を root_id に渡してください。チャンネルの入力欄の下書きなら、root_id を省いてください。すべての下書きは、list_drafts を channel なしで呼ぶと出ます。',
+    rootNeedsChannel: 'root_id には channel も要ります。スレッドのあるチャンネルも渡してください。',
+    syncOff: 'Mattermost の設定で下書きの同期を切っているため、ここに出る下書きは古いことがあり、画面で書きかけの内容は含みません。',
   },
   scheduler: {
     unknown: '投稿されたか不明です。Mattermost の画面で確かめてください。',
@@ -629,6 +648,7 @@ export const ja: Messages = {
     readThread: 'スレッドのルート投稿と返信を古い順に読みます。post_id はスレッド内のどの投稿でも構いません。',
     searchChannels: 'チャンネルを名前で探します（公開チャンネル、参加している非公開チャンネル、DM、グループ DM）。',
     listMyChannels: '参加しているチャンネルを、最終投稿の新しい順に一覧します。アーカイブ済みのチャンネルは含みません。',
+    listMyTeams: '参加しているチームを、チーム名、表示名、team_id、説明つきで一覧します。',
     getChannel:
       'チャンネルの種類、目的、ヘッダー、メンバー数、ピン留めされた投稿を読みます。channel は、チャンネル ID、team/channel、チャンネル名、@username（DM）、@a,b（グループ DM）のいずれかです。',
     listChannelMembers:
@@ -665,6 +685,10 @@ export const ja: Messages = {
     scheduleMessage: '指定した時刻に投稿するよう予約します。ファイルは、prepare_upload でアップロードした file_ids でだけ付けられます。',
     listScheduledId: 'この予約だけを、本文の全文つきで返します。',
     listScheduled: '自分の予約を予定時刻順に、状態と失敗の理由つきで一覧します。',
+    listDrafts:
+      '保存済みの自分の下書きを、最終編集の新しい順に一覧します。channel を渡すと、その下書き 1 件を全文つきで返します（一覧は本文を途中で切ることがあり、2 行目以降を字下げします）。読み取りの出力は、絵文字や綴りに要るもののほかは、表示されない文字と漢字の異体字の指定を含まないので、書き写すとそれらは消えます。その場合は本文が変わるので、send_message で送っても下書きは消えません。添付だけの下書きと、参加していないチャンネルの下書きは出ません。',
+    listDraftsChannel: 'このチャンネルの下書きだけを、本文の全文つきで返します。チャンネル ID、team/channel、チャンネル名、@username（DM）、@a,b（グループ DM）のいずれか。',
+    listDraftsRootId: '返信の下書きを取るときの、スレッドのルート投稿の post_id。channel も要ります。',
     updateMessage: '新しい本文。本文全体を置き換えます',
     updateScheduled:
       '待機中の自分の予約の、本文か時刻を変えます。本文を変える前に、必ず list_scheduled_messages に id を渡して全文を取得してください（一覧は本文を途中で切ることがあり、2 行目以降を字下げします）。読み取りの出力は、絵文字や綴りに要るもののほかは、表示されない文字と漢字の異体字の指定を含まないので、書き写すとそれらは消えます。投稿先と添付は変えられません。取り消して予約し直してください。',
