@@ -37,7 +37,7 @@ With the operator's account, connect to `<PUBLIC_URL>/mcp` from each MCP client 
   2. Call `list_followed_threads` and confirm the thread appears (Mattermost follows a thread you replied to automatically)
   3. Call `unfollow_thread` and confirm it disappears from `list_followed_threads`. Call `follow_thread` and confirm it comes back
   4. When confirmed, delete the reply and then the parent post with `delete_message` (a parent post with replies cannot be deleted)
-- Check joining a channel and adding members in a public channel made for the check. Ask one other user beforehand to be the one added, because Mattermost notifies them
+- Check joining a channel and adding members in a public channel made for the check. Ask one other user of the same team beforehand to be the one added, because Mattermost notifies them
   1. On the web, create a public channel for the check, and leave it
   2. Pass that channel to `join_channel` and confirm on screen that it is back in the list of joined channels
   3. Pass that channel, the other user and the operator to `add_channel_members`, and confirm that the other user is returned as added and the operator as already a member. Confirm on screen that the other user is in the member list
