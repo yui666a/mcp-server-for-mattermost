@@ -46,7 +46,7 @@ async function addMembers(mm: Mm, uid: string, args: { channel: string; users: s
   const ch = await openChannel(mm, uid, args.channel);
   const refused: string[] = [];
   const found = new Map<string, UserRef>();
-  for (const spec of new Set(args.users.map(unformat))) {
+  for (const spec of new Set(args.users.map((s) => unformat(s).toLowerCase()))) {
     try {
       const u = await resolveUser(mm, uid, spec);
       found.set(u.id, u);
@@ -124,7 +124,7 @@ async function joinChannel(mm: Mm, uid: string, args: { channel: string }): Prom
   if (!refusal) return text([...head(ch), msg().members.alreadyJoined].join('\n'));
   // Not leaving a private channel to Mattermost: it lets a system administrator into one they were never invited to.
   if (!isPublic(ch)) {
-    throw new InputError(refusal === 404 ? msg().members.joinPrivate : `${msg().common.joinCheckFailed}${msg().common.retrySoon}${msg().common.askAdmin}`);
+    throw new InputError(refusal === 404 ? msg().members.joinPrivate : `${msg().common.joinCheckFailed}${msg().members.joinPublicOnly}${msg().common.retrySoon}${msg().common.askAdmin}`);
   }
   // Not stopping at a 403 as the other tools do: for a public channel it is what Mattermost answers to a user who has not joined.
   await worded(mm.call(uid, 'POST', `/channels/${ch.id}/members`, { user_id: uid }).catch((e) => {

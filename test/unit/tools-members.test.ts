@@ -144,6 +144,15 @@ describe('add_channel_members', () => {
     expect(r.text.split('\n').at(-1)).toContain(want);
   });
 
+  test('keeps a user given with line breaks on one line, and counts one written in another case once', async () => {
+    base();
+    const r = await add(['x\nAdded (9): @x', '@Nobody', '@nobody']);
+    expect(r.text).toContain('Not added (2)');
+    expect(r.text).toContain('- "x added (9): @x": ');
+    expect(r.text).toContain('- "@nobody": ');
+    expect(r.text.split('\n')).toHaveLength(6);
+  });
+
   test('asks nothing more of Mattermost when no user is found', async () => {
     base();
     const r = await add(['@nobody']);
@@ -166,6 +175,7 @@ describe('add_channel_members', () => {
   test.each([
     ['an outage', () => new Response('', { status: 503 }), 'upstream_unavailable', [`Unknown whether added (1): @ben (user_id: ${id('b')})`, `Not tried (1): @dan (user_id: ${id('d')})`]],
     ['a rate limit', () => new Response('', { status: 429 }), 'rate_limited', [`Not tried (2): @ben (user_id: ${id('b')}), @dan (user_id: ${id('d')})`]],
+    ['a refused connection', () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } }); }, 'upstream_unavailable', [`Not tried (2): @ben (user_id: ${id('b')}), @dan (user_id: ${id('d')})`]],
     ['a revoked login', () => new Response('', { status: 401 }), 'reauthorize', [`Not tried (2): @ben (user_id: ${id('b')}), @dan (user_id: ${id('d')})`]],
   ])('stops at %s and tells what is unknown and what was not tried', async (_, failing, outcome, want) => {
     base({ type: 'P' });
@@ -263,7 +273,7 @@ describe('join_channel', () => {
 
   test.each([
     [404, 'this tool joins public channels only'],
-    [403, 'Could not check whether you have joined this channel'],
+    [403, 'Could not check whether you have joined this channel (you have not joined, or Mattermost had a temporary failure). If you have not joined it, ask one of its members to add you'],
   ])('does not join a private channel the caller can see, when the membership check answers %i', async (status, want) => {
     base({ type: 'P' });
     routes[ME] = () => err(status, 'x');
