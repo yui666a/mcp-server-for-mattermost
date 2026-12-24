@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { formatTime } from '../../src/mcp/format.ts';
 import { makeApp } from './helpers.ts';
 
@@ -140,4 +140,33 @@ test('words a 403 from setting the reminder', async () => {
   const r = await set(iso(NOW + DAY));
   expect(r.isError).toBe(true);
   expect(r.text).toContain(FORBIDDEN);
+});
+
+describe('when it is not known whether Mattermost set the reminder', () => {
+  const UNKNOWN = 'It is not known whether the reminder was set.';
+  const logged = (event: string) => vi.mocked(process.stdout.write).mock.calls.map(([l]) => JSON.parse(String(l))).filter((l) => l.event === event);
+
+  test.each([
+    ['a 500, which Mattermost also answers after storing it', () => new Response('', { status: 500 })],
+    ['a 200 whose body cannot be read', () => new Response('{', { status: 200 })],
+    ['a connection cut after the request went out', () => { throw new Error('reset'); }],
+  ])('%s says so, with the post and the time to repeat, and is not logged as refused input', async (_, reply) => {
+    routes = { ...ok(), [`POST ${SET}`]: reply };
+    const at = NOW + DAY;
+    const r = await set(iso(at));
+    expect(r.isError).toBe(true);
+    for (const want of [UNKNOWN, 'it cannot be cancelled', `post_id: ${POST}`, `reminder time: ${formatTime(at)}`]) expect(r.text).toContain(want);
+    expect(logged('tool_call')).toEqual([expect.objectContaining({ tool: 'set_post_reminder', outcome: 'tool_error' })]);
+    expect(logged('tool_interrupted')).toEqual([expect.objectContaining({ mm_user_id: 'u1', tool: 'set_post_reminder', outcome: 'upstream_unavailable' })]);
+  });
+
+  test.each([
+    ['a 500 from reading the post', READ, () => new Response('', { status: 500 }), 'Cannot connect to Mattermost for the moment.'],
+    ['a 429 from setting the reminder', `POST ${SET}`, () => new Response('', { status: 429, headers: { 'retry-after': '3' } }), 'Too many calls. Retry after 3 seconds.'],
+  ])('%s keeps its usual text, since nothing was set', async (_, path, reply, want) => {
+    routes = { ...ok(), [path]: reply };
+    const r = await set(iso(NOW + DAY));
+    expect(r).toEqual({ isError: true, text: expect.stringContaining(want) });
+    expect(r.text).not.toContain(UNKNOWN);
+  });
 });

@@ -504,6 +504,8 @@ export const en = {
     outOfRange: (at: string) => `A reminder can be set only from 1 minute to 400 days from now. Time given: ${at}`,
     set: (id: string, at: string) =>
       `Reminder set. At that time or up to about 5 minutes later, Mattermost sends you a DM from its system bot with a link to the post.\npost_id: ${id}\nreminder time: ${at}\nIf the post already had a reminder, this one replaced it. Reminders cannot be listed or cancelled; to change the time, set it again.`,
+    unknown: (id: string, at: string) =>
+      `It is not known whether the reminder was set. If it was, it replaced any earlier reminder on the post, and it cannot be cancelled. Repeating the call with the same time is safe: a post has only one reminder. If that time is then too near to be accepted, tell the user that a DM about the post may still arrive.\npost_id: ${id}\nreminder time: ${at}`,
   },
   status: {
     customDisabled: 'Custom status is turned off on this Mattermost.',

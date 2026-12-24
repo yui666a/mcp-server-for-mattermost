@@ -6,6 +6,7 @@ import { idArg } from './args.ts';
 import { formatTime, InputError } from './format.ts';
 import type { Mm } from './resolve.ts';
 import { guarded, text, type ToolContext } from './tool.ts';
+import { mayHaveRun, unsure } from './tools-channels.ts';
 import { POST_WORDING } from './tools-save-pin.ts';
 import { worded } from './tools-send.ts';
 import { parseWhen, whenForm } from './when.ts';
@@ -23,7 +24,12 @@ export async function setPostReminder(mm: Mm, uid: string, args: Args): Promise<
   if (at < now + MIN_AHEAD || at > now + MAX_AHEAD) throw new InputError(msg().reminder.outOfRange(formatTime(at)));
   // Not setting the reminder right away: Mattermost answers 200 for a deleted post, and one 403 for a post that does not exist and one the user cannot read.
   await worded(mm.call(uid, 'GET', `/posts/${args.post_id}`), POST_WORDING);
-  await worded(mm.call(uid, 'POST', `/users/${uid}/posts/${args.post_id}/reminder`, { target_time: Math.floor(at / 1000) }), POST_WORDING);
+  try {
+    await worded(mm.call(uid, 'POST', `/users/${uid}/posts/${args.post_id}/reminder`, { target_time: Math.floor(at / 1000) }), POST_WORDING);
+  } catch (e) {
+    if (!mayHaveRun(e)) throw e;
+    return unsure(uid, 'set_post_reminder', e, [msg().reminder.unknown(args.post_id, formatTime(at))]);
+  }
   return text(msg().reminder.set(args.post_id, formatTime(at)));
 }
 
