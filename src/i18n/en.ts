@@ -500,6 +500,13 @@ export const en = {
     unpinned: 'Unpinned the post.',
     notPinned: 'The post is not pinned.',
   },
+  reminder: {
+    outOfRange: (at: string) => `A reminder can be set only from 1 minute to 400 days from now. Time given: ${at}`,
+    set: (id: string, at: string) =>
+      `Reminder set. At that time or up to about 5 minutes later, Mattermost sends you a DM from its system bot with a link to the post.\npost_id: ${id}\nreminder time: ${at}\nIf the post already had a reminder, this one replaced it. Reminders cannot be listed or cancelled; to change the time, set it again.`,
+    unknown: (id: string, at: string) =>
+      `It is not known whether the reminder was set. If it was, it replaced any earlier reminder on the post, and it cannot be cancelled. Repeating the call with the same time is safe: a post has only one reminder. If that time is then too near to be accepted, tell the user that a DM about the post may still arrive.\npost_id: ${id}\nreminder time: ${at}`,
+  },
   status: {
     customDisabled: 'Custom status is turned off on this Mattermost.',
     presenceDisabled: 'The presence feature is turned off on this Mattermost, so your status cannot be changed.',
@@ -682,6 +689,9 @@ export const en = {
     unsavePost: 'Remove a post from your saved posts.',
     pinPost: 'Pin a post to its channel (visible to everyone in it).',
     unpinPost: 'Unpin a post, even one pinned by someone else.',
+    setPostReminder:
+      'Set a reminder for yourself about a post: at the given time, or up to about 5 minutes later, Mattermost sends you a DM from its system bot with a link to the post. Replaces the reminder already set on the post, if any. Reminders cannot be listed or cancelled, here or in Mattermost.',
+    reminderAt: (form: string) => `When to be reminded, ${form}, 1 minute to 400 days from now`,
     setStatus:
       'Change your availability. When dnd ends, the previous status returns; if you set dnd while already dnd, it returns to dnd. online clears the manual setting and returns to automatic. Out of office cannot be set, and changing the status while out of office stops the auto-reply.',
     dndUntil: (form: string) => `End of dnd, ${form}. Omit to stay dnd until changed.`,
