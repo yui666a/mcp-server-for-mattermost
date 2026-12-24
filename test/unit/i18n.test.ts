@@ -34,6 +34,7 @@ const keysOf = (table: object, has: (text: string) => boolean) => [...new Set(te
 describe('sentences joined with no separator', () => {
   const JOINED = [
     'common.askAdmin', 'common.retry', 'common.retrySoon',
+    'members.joinFirst',
     'markRead.clearRetry', 'markRead.mentionNotCleared',
     'read.commaFullWidth', 'read.readAgainLatest', 'read.readAgainSince',
     'resolve.sameNameExists',
