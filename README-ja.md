@@ -62,8 +62,9 @@ Mattermost は公式の MCP サーバーを [Mattermost Agents プラグイン](
 | `set_custom_status` / `clear_custom_status` | 自分のカスタムステータス（絵文字、文言、期限）を設定する、消す |
 | `add_channel_members` | 公開か非公開のチャンネルに 20 人までのユーザーを追加し、追加した人、既にメンバーだった人、追加しなかった人とその理由を返す（非公開のチャンネルに追加した人と、公開のチャンネルに追加したゲストは、過去の投稿も読める） |
 | `join_channel` | 公開のチャンネルに参加する |
+| `set_post_reminder` | 投稿について、自分へのリマインダーを設定する（1 分後から 400 日後まで）。Mattermost のシステムのボットから、5 分ほどまでの遅れで DM で届く。もう一度設定すると時刻が置き換わる。一覧と取り消しの手段は Mattermost に無い |
 
-時刻は環境変数 `TIME_ZONE`（IANA のタイムゾーン名、既定は `UTC`）のタイムゾーンで扱う。`schedule_message`、`set_status`（`dnd_until`）、`set_custom_status`（`until`）の時刻（`YYYY-MM-DDTHH:mm[:ss[.sss]]`）はオフセットが無ければ `TIME_ZONE` の時刻として読むので、ほかのタイムゾーンなら `Z` か `+hh:mm`（`-hh:mm`）を付ける。夏時間のある `TIME_ZONE` では、オフセットの無い時刻のうち、切り替えで飛ぶ（存在しない）時刻はエラーになり、2 回ある時刻は早いほうとして読む（遅いほうはオフセットを付けて指定する）。検索の日付（`on:`、`before:`、`after:`）は `TIME_ZONE` の日として扱い、出力の時刻は UTC と `TIME_ZONE` の時刻を併記する（`TIME_ZONE` が UTC のときは UTC だけを出す）。
+時刻は環境変数 `TIME_ZONE`（IANA のタイムゾーン名、既定は `UTC`）のタイムゾーンで扱う。`schedule_message`、`set_status`（`dnd_until`）、`set_custom_status`（`until`）、`set_post_reminder` の時刻（`YYYY-MM-DDTHH:mm[:ss[.sss]]`）はオフセットが無ければ `TIME_ZONE` の時刻として読むので、ほかのタイムゾーンなら `Z` か `+hh:mm`（`-hh:mm`）を付ける。夏時間のある `TIME_ZONE` では、オフセットの無い時刻のうち、切り替えで飛ぶ（存在しない）時刻はエラーになり、2 回ある時刻は早いほうとして読む（遅いほうはオフセットを付けて指定する）。検索の日付（`on:`、`before:`、`after:`）は `TIME_ZONE` の日として扱い、出力の時刻は UTC と `TIME_ZONE` の時刻を併記する（`TIME_ZONE` が UTC のときは UTC だけを出す）。
 
 読み取り系のツールが出す投稿には、メッセージ添付（Bot や webhook が投稿する整形表示。Mattermost の標準のデータベース検索は対象にしない）、リアクションと付けた人、編集の時刻、システムメッセージかどうかも含める。`get_unreads` と `list_followed_threads` のスレッドは、Mattermost のスレッドの一覧が通常はリアクションを返さないため、リアクションがあることだけを出す（返れば付けた人も出す）。付けた人は `get_post` で確かめられる。
 

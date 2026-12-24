@@ -6,6 +6,7 @@ import { registerMarkReadTool } from './mark-read.ts';
 import { registerEmojiTools } from './tools-emoji.ts';
 import { registerMemberTools } from './tools-members.ts';
 import { registerReadTools } from './tools-read.ts';
+import { registerReminderTools } from './tools-reminder.ts';
 import { registerSavePinTools } from './tools-save-pin.ts';
 import { registerScheduleTools } from './tools-schedule.ts';
 import { registerSendTools } from './tools-send.ts';
@@ -42,5 +43,6 @@ export function buildServer(ctx: ToolContext): McpServer {
   registerEmojiTools(server, ctx);
   registerThreadTools(server, ctx);
   registerMemberTools(server, ctx);
+  registerReminderTools(server, ctx);
   return server;
 }

@@ -42,6 +42,9 @@ With the operator's account, connect to `<PUBLIC_URL>/mcp` from each MCP client 
   2. Pass that channel to `join_channel` and confirm on screen that it is back in the list of joined channels
   3. Pass that channel, the other user and the operator to `add_channel_members`, and confirm that the other user is returned as added and the operator as already a member. Confirm on screen that the other user is in the member list
   4. When confirmed, archive the channel on the web
+- Check the reminder only on a post in the operator's own DM. A reminder cannot be cancelled once set, so do not try it on other posts
+  1. Post to `@<operator's username>` with `send_message`, and call `set_post_reminder` on that post with a time about 2 minutes ahead
+  2. Mattermost checks reminders every 5 minutes, so wait up to about 5 minutes past that time, and confirm on screen that a DM with a link to the post arrives from the system bot. When confirmed, delete the post with `delete_message`
 - Check presence and the custom status with the operator's own status. Do not check while the status is out of office (ooo) or do not disturb (when you change from out of office, Mattermost stops the auto-reply and the MCP cannot restore it. If you set do not disturb again while already in do not disturb, do not disturb continues past the original end time)
   1. Before starting, read yourself with `get_user` and note the `Presence:` line (whether `(set manually)` is attached). Note the custom status on the web
   2. Call `set_status` with `dnd` and a `dnd_until` about 10 minutes ahead, and confirm that the presence on screen becomes do not disturb. Read yourself with `get_user` and also confirm that `do not disturb (until: …)` appears
