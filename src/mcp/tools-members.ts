@@ -144,7 +144,7 @@ export function registerMemberTools(server: McpServer, ctx: ToolContext): void {
   server.registerTool('add_channel_members', {
     description: msg().descriptions.addChannelMembers,
     inputSchema: addSchema,
-    // Not destructiveHint: false although a member can be removed again: what they have read of a private channel cannot be taken back.
+    // Not destructiveHint: false although a member can be removed again: the past posts they have read cannot be taken back.
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
   }, guarded(ctx, 'add_channel_members', async (args: { channel: string; users: string[] }, extra: { signal: AbortSignal }) =>
     addMembers(mmOf(extra.signal), ctx.mmUserId, args),

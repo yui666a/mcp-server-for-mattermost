@@ -60,7 +60,7 @@ Mattermost は公式の MCP サーバーを [Mattermost Agents プラグイン](
 | `search_emoji` | `add_reaction` や `set_custom_status` に渡すカスタム絵文字を、名前の一部で探す（標準の絵文字は対象外） |
 | `set_status` | 自分の在席状況（オンライン、離席、取り込み中（終了時刻を付けられる）、オフライン）を変える |
 | `set_custom_status` / `clear_custom_status` | 自分のカスタムステータス（絵文字、文言、期限）を設定する、消す |
-| `add_channel_members` | 公開か非公開のチャンネルに 20 人までのユーザーを追加し、追加した人、既にメンバーだった人、追加しなかった人とその理由を返す（非公開のチャンネルに追加した人は、過去の投稿も読める） |
+| `add_channel_members` | 公開か非公開のチャンネルに 20 人までのユーザーを追加し、追加した人、既にメンバーだった人、追加しなかった人とその理由を返す（非公開のチャンネルに追加した人と、公開のチャンネルに追加したゲストは、過去の投稿も読める） |
 | `join_channel` | 公開のチャンネルに参加する |
 
 時刻は環境変数 `TIME_ZONE`（IANA のタイムゾーン名、既定は `UTC`）のタイムゾーンで扱う。`schedule_message`、`set_status`（`dnd_until`）、`set_custom_status`（`until`）の時刻（`YYYY-MM-DDTHH:mm[:ss[.sss]]`）はオフセットが無ければ `TIME_ZONE` の時刻として読むので、ほかのタイムゾーンなら `Z` か `+hh:mm`（`-hh:mm`）を付ける。夏時間のある `TIME_ZONE` では、オフセットの無い時刻のうち、切り替えで飛ぶ（存在しない）時刻はエラーになり、2 回ある時刻は早いほうとして読む（遅いほうはオフセットを付けて指定する）。検索の日付（`on:`、`before:`、`after:`）は `TIME_ZONE` の日として扱い、出力の時刻は UTC と `TIME_ZONE` の時刻を併記する（`TIME_ZONE` が UTC のときは UTC だけを出す）。
