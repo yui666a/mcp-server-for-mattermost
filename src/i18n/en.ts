@@ -143,7 +143,7 @@ export const en = {
     inChannelNotFound: (spec: string) =>
       `Channel "${spec}" was not found. If the name may be wrong, check it with search_channels. Private channels you have not joined and archived channels cannot be found by name (for an archived channel you were in, ask the user for its ID and give the ID in in: to search it).`,
     inTeamNotFound: (spec: string) =>
-      `The team of channel "${spec}" was not found. If the team name is wrong, check the teams you belong to with list_my_channels (the team name is at the start of each channel's line).`,
+      `The team of channel "${spec}" was not found. If the team name is wrong, check the teams you belong to with list_my_teams.`,
     inChannelForbidden: (spec: string, example: string) => `You do not have permission to view channel "${spec}" (${example}).`,
     inChannelIdNotFound: (spec: string) => `Channel "${spec}" was not found. If the ID is wrong, check it with search_channels.`,
     tooManyFilters: (max: number) =>
@@ -176,6 +176,10 @@ export const en = {
     myChannelsMore: 'Continued:',
     noMyChannels: 'You belong to no channels.',
     myChannelsRest: (n: number) => `(${plural(n, 'more channel was', 'more channels were')} updated and did not fit on this page. Start again from the first page without a cursor.)`,
+    myTeamsHead: 'Teams you belong to (by name)',
+    myTeamRow: (name: string, id: string, display: string, description: string) =>
+      `- ${name} (team_id: ${id}), display name: ${display}${description && `, description: ${description}`}`,
+    noMyTeams: 'You belong to no team.',
     typeLine: (kind: string) => `Type: ${kind}`,
     purposeLabel: 'Purpose',
     headerLabel: 'Header',
@@ -628,6 +632,7 @@ export const en = {
     readThread: "Read a thread's root post and replies, oldest first. post_id can be any post in the thread.",
     searchChannels: 'Find channels by name (public, private ones you joined, DMs, group DMs).',
     listMyChannels: 'List channels you belong to, most recent post first. Archived channels are excluded.',
+    listMyTeams: 'List teams you belong to, with their names, display names, team_ids and descriptions.',
     getChannel:
       "Read a channel's type, purpose, header, member count and pinned posts. channel is a channel ID, team/channel, channel name, @username (DM), or @a,b (group DM).",
     listChannelMembers:

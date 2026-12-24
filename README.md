@@ -37,6 +37,7 @@ This project targets the other case:
 | `list_saved_posts` | List the user's saved (flagged) posts, newest first |
 | `search_channels` | Find channels (public, joined private, DMs, group DMs) by name |
 | `list_my_channels` | List joined channels by most recent post |
+| `list_my_teams` | List joined teams with their names, display names, IDs, and descriptions |
 | `get_channel` | Channel type, purpose, header, member count, and pinned posts |
 | `list_channel_members` | List the members of a channel the user can read (usually a joined one), ordered by username |
 | `get_unreads` | Unread channels and, with collapsed reply threads, unread threads |

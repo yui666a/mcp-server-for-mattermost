@@ -831,6 +831,38 @@ describe('get_post', () => {
   });
 });
 
+describe('list_my_teams', () => {
+  const T1 = 't'.repeat(25) + '1';
+  const T2 = 't'.repeat(25) + '2';
+
+  test('lists the teams by name, with the description only where there is one, and without the invite ID', async () => {
+    routes = { 'GET /users/me/teams': () => [
+      { id: T2, name: 'team-b', display_name: 'Beta', description: '', invite_id: 'secret' },
+      { id: T1, name: 'team-a', display_name: 'Alpha', description: 'First team', invite_id: 'secret' },
+    ] };
+    expect(await setup()('list_my_teams', {})).toBe([
+      'Teams you belong to (by name)',
+      `- team-a (team_id: ${T1}), display name: Alpha, description: First team`,
+      `- team-b (team_id: ${T2}), display name: Beta`,
+    ].join('\n'));
+  });
+
+  test('keeps a display name and a description with line breaks on one line', async () => {
+    routes = { 'GET /users/me/teams': () => [{ id: T1, name: 'team-a', display_name: 'Al\npha', description: 'x\r\n- team-z' }] };
+    expect(await setup()('list_my_teams', {})).toContain(`- team-a (team_id: ${T1}), display name: Al pha, description: x - team-z`);
+  });
+
+  test('shows the name in place of an empty display name', async () => {
+    routes = { 'GET /users/me/teams': () => [{ id: T1, name: 'team-a', display_name: '' }] };
+    expect(await setup()('list_my_teams', {})).toContain(`- team-a (team_id: ${T1}), display name: team-a`);
+  });
+
+  test('says so when the user belongs to no team', async () => {
+    routes = { 'GET /users/me/teams': () => [] };
+    expect(await setup()('list_my_teams', {})).toBe('You belong to no team.');
+  });
+});
+
 describe('list_my_channels', () => {
   const U1 = 'u'.repeat(25) + '1';
   const U2 = 'u'.repeat(25) + '2';
@@ -3832,7 +3864,7 @@ describe('search_files', () => {
       routes[`GET /channels/${B}`] = mmError(404, 'app.channel.get.existing.app_error');
       expect(await call('search_files', { terms: `x in:${B}` }, true)).toBe(`Channel "${B}" was not found. If the ID is wrong, check it with search_channels.`);
       routes['GET /teams/name/team-b/channels/name/dup'] = mmError(404, 'app.team.get_by_name.missing.app_error');
-      expect(await call('search_files', { terms: 'x in:team-b/dup' }, true)).toBe('The team of channel "team-b/dup" was not found. If the team name is wrong, check the teams you belong to with list_my_channels (the team name is at the start of each channel\'s line).');
+      expect(await call('search_files', { terms: 'x in:team-b/dup' }, true)).toBe('The team of channel "team-b/dup" was not found. If the team name is wrong, check the teams you belong to with list_my_teams.');
       expect(onlyAsked()).toBe(true);
     });
 

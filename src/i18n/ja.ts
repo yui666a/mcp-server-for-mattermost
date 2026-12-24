@@ -138,7 +138,7 @@ export const ja: Messages = {
     inChannelNotFound: (spec: string) =>
       `チャンネル「${spec}」が見つかりません。名前の誤りなら search_channels で確かめてください。参加していない非公開チャンネルとアーカイブ済みのチャンネルは名前では見つかりません（アーカイブ済みのチャンネルは、参加していたなら、利用者に ID を確かめて in: に ID で指定すれば検索できます）。`,
     inTeamNotFound: (spec: string) =>
-      `チャンネル「${spec}」のチームが見つかりません。チーム名の誤りなら、list_my_channels で参加しているチームを確かめてください（チーム名はチャンネルの行の先頭に出ます）。`,
+      `チャンネル「${spec}」のチームが見つかりません。チーム名の誤りなら、list_my_teams で参加しているチームを確かめてください。`,
     inChannelForbidden: (spec: string, example: string) => `チャンネル「${spec}」を見る権限がありません（${example}）。`,
     inChannelIdNotFound: (spec: string) => `チャンネル「${spec}」が見つかりません。ID の誤りなら search_channels で確かめてください。`,
     tooManyFilters: (max: number) =>
@@ -171,6 +171,10 @@ export const ja: Messages = {
     myChannelsMore: '続き:',
     noMyChannels: '参加しているチャンネルはありません。',
     myChannelsRest: (n: number) => `（更新されたチャンネルがほかに ${n} 件あり、このページに収まりませんでした。cursor を付けずに最初のページから取り直してください）`,
+    myTeamsHead: '参加しているチーム（名前順）',
+    myTeamRow: (name: string, id: string, display: string, description: string) =>
+      `- ${name}（team_id: ${id}）、表示名: ${display}${description && `、説明: ${description}`}`,
+    noMyTeams: '参加しているチームはありません。',
     typeLine: (kind: string) => `種類: ${kind}`,
     purposeLabel: '目的',
     headerLabel: 'ヘッダー',
@@ -622,6 +626,7 @@ export const ja: Messages = {
     readThread: 'スレッドのルート投稿と返信を古い順に読みます。post_id はスレッド内のどの投稿でも構いません。',
     searchChannels: 'チャンネルを名前で探します（公開チャンネル、参加している非公開チャンネル、DM、グループ DM）。',
     listMyChannels: '参加しているチャンネルを、最終投稿の新しい順に一覧します。アーカイブ済みのチャンネルは含みません。',
+    listMyTeams: '参加しているチームを、チーム名、表示名、team_id、説明つきで一覧します。',
     getChannel:
       'チャンネルの種類、目的、ヘッダー、メンバー数、ピン留めされた投稿を読みます。channel は、チャンネル ID、team/channel、チャンネル名、@username（DM）、@a,b（グループ DM）のいずれかです。',
     listChannelMembers:

@@ -989,6 +989,14 @@ export function registerReadTools(server: McpServer, ctx: ToolContext): void {
       return render({ lines, next: p.next && { ...p.next, per_page: per, types: kinds } });
     });
 
+  tool('list_my_teams', msg().descriptions.listMyTeams, {}, async (_args, mm) => {
+    const teams = (await myTeams(mm, uid)).sort((a, b) => a.name.localeCompare(b.name));
+    if (!teams.length) return msg().read.noMyTeams;
+    // Not showing invite_id, which Mattermost returns here: anyone who has it can join the team.
+    return [msg().read.myTeamsHead, ...teams.map((t) =>
+      msg().read.myTeamRow(t.name, t.id, oneLine(t.display_name ?? '') || t.name, oneLine(t.description ?? '')))].join('\n');
+  });
+
   tool('get_channel', msg().descriptions.getChannel,
     { channel: z.string().min(1), pinned_limit: limitArg(10, 50), cursor: cursorArg() },
     async ({ channel, pinned_limit, cursor }, mm) => {

@@ -252,6 +252,7 @@ The MCP server itself has no admin token or bot account.
 | `list_saved_posts` | Lists, newest first, the posts the user saved (flagged) that are in channels the user belongs to. It also includes posts in archived channels, and shows "archived" after the name on that channel's line (so that the channel is not chosen as a destination). Saves are added and removed with `save_post` / `unsave_post` |
 | `search_channels` | Searches channels by name (public channels, and the private channels, DMs and group DMs the user belongs to) |
 | `list_my_channels` | Lists the channels the user belongs to (public, private, DM, group DM), newest last post first. Can be filtered by type. Archived channels are not included |
+| `list_my_teams` | Lists the teams the user belongs to, sorted by team name, with the team name, display name, team_id and description. It is separate from `list_my_channels`, which shows neither the display name nor the description of a team and shows every team only after all its pages are read. It does not show the invite ID that Mattermost returns, because anyone who has it can join the team |
 | `get_channel` | Reads a channel's type, purpose, header, member count and pinned posts. The member list is read with `list_channel_members`. Pins are added and removed with `pin_post` / `unpin_post` |
 | `list_channel_members` | Lists the members (excluding deactivated users) of a channel the user has permission to read (normally a channel the user belongs to), in username order |
 | `search_users` | Searches users by name or username |

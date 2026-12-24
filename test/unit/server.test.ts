@@ -26,6 +26,10 @@ async function connect(extra?: (server: ReturnType<typeof buildServer>) => void)
   return client;
 }
 
+test('list_my_teams is annotated as read-only', async () => {
+  expect((await (await connect()).listTools()).tools.find((t) => t.name === 'list_my_teams')?.annotations).toEqual({ readOnlyHint: true });
+});
+
 const toolCalls = () => out.map((l) => JSON.parse(l)).filter((l) => l.event === 'tool_call');
 
 test('a plain shape with an argument named _zod is made strict like any other shape', async () => {

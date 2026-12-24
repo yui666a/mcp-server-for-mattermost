@@ -322,6 +322,12 @@ describe('read tools against the local Mattermost', () => {
     expect(r.content[0].text).toContain(`Pass post_id: ${root} to read_thread`);
   });
 
+  test('list_my_teams lists the teams alice belongs to', async () => {
+    const r = await call('alice', 'list_my_teams', {});
+    expect(r.isError).toBeFalsy();
+    for (const t of [e.teams.a, e.teams.b]) expect(r.content[0].text).toContain(`- ${t.name} (team_id: ${t.id}), display name: ${t.name}`);
+  });
+
   describe('list_my_channels', () => {
     const ids = (r: Result) => [...r.content[0].text.matchAll(/channel_id: ([a-z0-9]{26})/g)].map((m) => m[1]);
     const lineOf = (text: string, id: string) => text.split('\n').find((l) => l.includes(`channel_id: ${id}`));

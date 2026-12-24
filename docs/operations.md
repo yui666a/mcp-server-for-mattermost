@@ -8,7 +8,7 @@ The commands assume the `compose.yml` example in [deployment.md](deployment.md) 
 
 With the operator's account, connect to `<PUBLIC_URL>/mcp` from each MCP client you plan to use (claude.ai, Claude Code, Codex CLI and so on).
 
-- Call each of the 17 read tools (`search_posts`, `search_files`, `read_channel`, `read_thread`, `search_channels`, `search_users`, `get_user`, `get_post`, `get_file`, `list_saved_posts`, `list_my_channels`, `get_channel`, `list_channel_members`, `get_unreads`, `get_mentions`, `list_scheduled_messages`, `search_emoji`) once, and confirm none of them returns an error
+- Call each of the 18 read tools (`search_posts`, `search_files`, `read_channel`, `read_thread`, `search_channels`, `search_users`, `get_user`, `get_post`, `get_file`, `list_saved_posts`, `list_my_channels`, `list_my_teams`, `get_channel`, `list_channel_members`, `get_unreads`, `get_mentions`, `list_scheduled_messages`, `search_emoji`) once, and confirm none of them returns an error
   - `get_unreads` prints the CRT decision line at the top of its output (for example `Collapsed threads (CRT): on (Server setting: …)`)
   - If `search_files` returns "File search is turned off on this Mattermost", file search is disabled in the Mattermost System Console. Ask the Mattermost administrator to enable it if you want to use it
 - Check per client that the image from `get_file` reaches the client. The integration tests do not use a client, so this is the only place to check it
