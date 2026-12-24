@@ -28,6 +28,7 @@ let req: ReturnType<typeof request>;
 let access: string;
 let aliceMm: string;
 let bobMm: string;
+const loadId = (e.users as Record<string, Cred>).load1.id;
 const made: string[] = [];
 const archived: string[] = [];
 
@@ -155,13 +156,16 @@ describe('update_channel', () => {
     expect(textOf(r)).toContain('The purpose is over 250 characters.');
   });
 
-  test('changes the header of a DM but not its purpose', async () => {
-    const dm = await mmApi<Channel>(aliceMm, 'POST', '/channels/direct', [e.users.alice.id, e.users.alice.id]);
+  test.each([
+    ['DM', '@alice', '/channels/direct', () => [e.users.alice.id, e.users.alice.id]],
+    ['group DM', '@bob,load1', '/channels/group', () => [e.users.alice.id, e.users.bob.id, loadId]],
+  ])('changes the header of a %s but not its purpose', async (_, spec, path, members) => {
+    const dm = await mmApi<Channel>(aliceMm, 'POST', path, members());
     try {
-      const r = await call('update_channel', { channel: '@alice', header: `${TAG} h` });
+      const r = await call('update_channel', { channel: spec, header: `${TAG} h` });
       expect(r.isError, textOf(r)).toBeFalsy();
       expect((await read(dm.id)).header).toBe(`${TAG} h`);
-      const p = await call('update_channel', { channel: '@alice', purpose: 'p' });
+      const p = await call('update_channel', { channel: spec, purpose: 'p' });
       expect(p.isError).toBe(true);
       expect(textOf(p)).toContain('Only its header can be changed.');
     } finally {

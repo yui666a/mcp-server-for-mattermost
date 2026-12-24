@@ -59,6 +59,7 @@ const channel = (over: object = {}) => ({
 });
 const ARGS = { type: 'public', name: 'proj-x', display_name: '計画 X' };
 const teams = (...list: object[]) => ({ 'GET /users/me/teams': () => list });
+const logged = (event: string) => vi.mocked(process.stdout.write).mock.calls.map(([line]) => JSON.parse(String(line))).filter((l) => l.event === event);
 const BY_NAME = `GET /teams/${TEAM.id}/channels/name/proj-x`;
 
 describe('create_channel', () => {
@@ -104,6 +105,11 @@ describe('create_channel', () => {
     expect(hits).toEqual(['GET /users/me/teams']);
   });
 
+  test('keeps the display name of a listed team on one line', async () => {
+    routes = teams(TEAM, { ...OTHER, display_name: 'x\n- fake (team_id: y)' });
+    expect((await setup().call('create_channel', ARGS)).text).toContain('display name: x - fake (team_id: y)');
+  });
+
   test('says so when the user is in no team', async () => {
     routes = teams();
     expect(await setup().call('create_channel', ARGS)).toEqual({ isError: true, text: 'You belong to no team, so a channel cannot be created.' });
@@ -132,6 +138,8 @@ describe('create_channel', () => {
 
     test.each([
       ['created by the user', {}, 'the channel was created then: use this channel_id'],
+      ['created by the user with another type', { type: 'P' }, 'Its type is not the one asked for. Tell the user so.\nYou created it. Ask the user'],
+      ['created by someone else with another type', { type: 'P', creator_id: 'u2' }, 'Its type is not the one asked for. Tell the user so.\nSomeone else created it.'],
       ['created by someone else', { creator_id: 'u2' }, 'Someone else created it.'],
       ['archived, though created by the user', { delete_at: 1 }, 'It is archived, so it cannot be posted to. Choose another name.'],
     ])('shows the existing channel %s', async (_, over, want) => {
@@ -139,8 +147,9 @@ describe('create_channel', () => {
       routes = taken((req) => { query = new URL(req.url).search; return channel(over); });
       const r = await setup().call('create_channel', ARGS);
       expect(r.isError).toBe(true);
-      for (const t of ['Not created', CH, 'Type: public', 'Created: 2026-01-02T00:00:00Z', want]) expect(r.text).toContain(t);
+      for (const t of ['Not created', CH, `Type: ${'type' in over ? 'private' : 'public'}`, 'Created: 2026-01-02T00:00:00Z', want]) expect(r.text).toContain(t);
       expect(r.text.includes('use this channel_id')).toBe(want.includes('use this channel_id'));
+      expect(r.text.includes('Its type is not')).toBe('type' in over);
       expect(query).toBe('?include_deleted=true');
     });
 
@@ -165,6 +174,19 @@ describe('create_channel', () => {
       expect(r.text).toContain('Not created: the team team-a already has a channel named "proj-x".');
       expect(r.text).toContain('Cannot connect to Mattermost for the moment.');
     });
+  });
+
+  test('says that the channel may have been created when the answer is lost, and how to find out', async () => {
+    routes = { ...teams(TEAM), 'POST /channels': () => new Response('', { status: 503 }) };
+    const r = await setup().call('create_channel', ARGS);
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain('It is not known whether the channel was created. Repeat the call with the same name');
+    expect(logged('tool_interrupted')).toEqual([expect.objectContaining({ mm_user_id: 'u1', tool: 'create_channel', outcome: 'upstream_unavailable' })]);
+  });
+
+  test('does not say so when the request never went out', async () => {
+    routes = { ...teams(TEAM), 'POST /channels': () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } }); } };
+    expect(await setup().call('create_channel', ARGS)).toEqual({ isError: true, text: 'Cannot connect to Mattermost for the moment. Wait a while and retry.' });
   });
 
   test.each([
@@ -251,7 +273,7 @@ describe('update_channel', () => {
     [400, 'api.channel.patch_update_channel.update_direct_or_group_messages_not_allowed.app_error', 'Only its header can be changed.'],
     [400, 'model.channel.is_valid.purpose.app_error', 'The purpose is over 250 characters.'],
     [400, 'model.channel.is_valid.header.app_error', 'The header is over 1024 characters.'],
-    [403, 'api.context.permissions.app_error', 'If it persists, ask an administrator to check whether you have the permission to change the purpose and header of channels.'],
+    [403, 'api.context.permissions.app_error', 'You cannot change the purpose or header of this channel (you have not joined it, you do not have the permission to change them, or Mattermost had a temporary failure). If you believe you have joined the channel, wait a moment and retry. If it persists, ask an administrator to check whether you have the permission to change the purpose and header of channels.'],
     [400, 'other', 'Mattermost returned an error (400): m'],
   ])('words a %i %s, without the values before', async (status, id, want) => {
     routes = { ...base({ purpose: 'old' }), [`PUT ${PATCH}`]: mmError(status, id) };
@@ -316,8 +338,8 @@ describe('update_channel', () => {
     test('a 500 from Mattermost counts as not known, and is not logged as input the tool refused', async () => {
       routes = { ...base({ purpose: 'old' }), [`PUT ${PATCH}`]: () => new Response('', { status: 500 }) };
       expect((await setup().call('update_channel', { channel: CH, purpose: 'new' })).text).toContain('Purpose (before): old');
-      const logged = vi.mocked(process.stdout.write).mock.calls.map(([line]) => JSON.parse(String(line))).filter((l) => l.event === 'tool_call');
-      expect(logged).toEqual([expect.objectContaining({ tool: 'update_channel', outcome: 'tool_error' })]);
+      expect(logged('tool_call')).toEqual([expect.objectContaining({ tool: 'update_channel', outcome: 'tool_error' })]);
+      expect(logged('tool_interrupted')).toEqual([expect.objectContaining({ mm_user_id: 'u1', tool: 'update_channel', outcome: 'upstream_unavailable' })]);
     });
   });
 });

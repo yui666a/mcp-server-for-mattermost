@@ -2,10 +2,11 @@ import type { McpServer, ToolCallback } from '@modelcontextprotocol/sdk/server/m
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { msg } from '../i18n/index.ts';
+import { log } from '../log.ts';
 import { CallAborted, MmError, RateLimited, Reauthorize, UpstreamUnavailable } from '../mattermost/client.ts';
 import { formatTime, indented, InputError, oneLine, unformat } from './format.ts';
 import { myTeams, resolveChannel, type Mm, type MmChannelFull, type MmTeam } from './resolve.ts';
-import { failureText, guarded, text, type ToolContext } from './tool.ts';
+import { failure, failureText, guarded, text, type ToolContext } from './tool.ts';
 import { channelError, channelLines } from './tools-read.ts';
 import { worded, type Wording } from './tools-send.ts';
 
@@ -41,6 +42,17 @@ const createSchema = () => ({
 });
 type CreateArgs = { type: keyof typeof TYPES; name: string; display_name: string; team?: string; purpose?: string; header?: string };
 
+// Not every failure: after a refusal or before the request went out, nothing was done. Not an aborted call either: there is no one left to read the output.
+const mayHaveRun = (e: unknown): boolean => (e instanceof RateLimited
+  ? !!e.doubt
+  : (e instanceof Reauthorize || (e instanceof UpstreamUnavailable && !(e instanceof CallAborted))) && e.sent);
+
+// Not an InputError: tool_call would count an outage as input the tool refused.
+function unsure(uid: string, tool: string, e: unknown, lines: string[]): CallToolResult {
+  log('tool_interrupted', { mm_user_id: uid, tool, outcome: failure(e).outcome });
+  return text([failureText(e), ...lines].join('\n'), true);
+}
+
 // Not taking the first of several teams: the channel would appear, without a word, to people the user did not mean.
 async function pickTeam(mm: Mm, uid: string, spec: string | undefined): Promise<MmTeam> {
   const teams = await myTeams(mm, uid);
@@ -56,15 +68,19 @@ async function pickTeam(mm: Mm, uid: string, spec: string | undefined): Promise<
 }
 
 // Not returned as a success even when the caller created it: the same name may have been used earlier for another purpose, and a post meant for a new channel would go to its members.
-async function existing(mm: Mm, uid: string, team: MmTeam, name: string): Promise<InputError> {
+async function existing(mm: Mm, uid: string, team: MmTeam, name: string, type: string): Promise<InputError> {
   const m = msg().channels;
   let detail: string[];
   try {
     const c = await mm.call<Channel>(uid, 'GET', `/teams/${team.id}/channels/name/${name}?include_deleted=true`);
+    const same = c.type === type;
     detail = [
       ...linesOf(c, team),
       m.createdAt(formatTime(c.create_at)),
-      c.delete_at ? m.existsArchived : c.creator_id === uid ? m.existsMine : m.existsOther,
+      ...(c.delete_at ? [m.existsArchived] : [
+        ...(same ? [] : [m.existsOtherType]),
+        c.creator_id !== uid ? m.existsOther : same ? m.existsMine : m.existsMineOtherType,
+      ]),
     ];
   } catch (e) {
     if (e instanceof CallAborted) throw e;
@@ -90,8 +106,14 @@ async function createChannel(mm: Mm, uid: string, args: CreateArgs): Promise<Cal
     status: [[403, msg().channels.createForbidden(kindOf(type), team.name)]],
   };
   const created = mm.call<Channel>(uid, 'POST', '/channels', { team_id: team.id, type, name, display_name: displayName, purpose: args.purpose, header: args.header })
-    .catch(async (e) => { throw e instanceof MmError && e.status === 400 && e.id === EXISTS ? await existing(mm, uid, team, name) : e; });
-  const c = await worded(created, wording);
+    .catch(async (e) => { throw e instanceof MmError && e.status === 400 && e.id === EXISTS ? await existing(mm, uid, team, name, type) : e; });
+  let c: Channel;
+  try {
+    c = await worded(created, wording);
+  } catch (e) {
+    if (!mayHaveRun(e)) throw e;
+    return unsure(uid, 'create_channel', e, [msg().channels.createUnknown]);
+  }
   return text([msg().channels.created, ...linesOf(c, team)].join('\n'));
 }
 
@@ -101,11 +123,6 @@ const updateSchema = () => ({
   header: z.string().optional().describe(msg().descriptions.updateHeader),
 });
 type UpdateArgs = { channel: string; purpose?: string; header?: string };
-
-// Not every failure: after a refusal or before the request went out, nothing changed. Not an aborted call either: there is no one left to read the output.
-const mayHaveChanged = (e: unknown): boolean => (e instanceof RateLimited
-  ? !!e.doubt
-  : (e instanceof Reauthorize || (e instanceof UpstreamUnavailable && !(e instanceof CallAborted))) && e.sent);
 
 async function updateChannel(mm: Mm, uid: string, args: UpdateArgs): Promise<CallToolResult> {
   const m = msg().channels;
@@ -128,9 +145,8 @@ async function updateChannel(mm: Mm, uid: string, args: UpdateArgs): Promise<Cal
   try {
     now = await worded(mm.call<MmChannelFull>(uid, 'PUT', `/channels/${ch.id}/patch`, { purpose: args.purpose, header: args.header }), wording);
   } catch (e) {
-    if (!mayHaveChanged(e)) throw e;
-    // Not an InputError: the log would count an outage as input the tool refused.
-    return text([failureText(e), m.updateUnknown, ...channelLines(ch), ...beforeLines(fields), ...noteFor(fields)].join('\n'), true);
+    if (!mayHaveRun(e)) throw e;
+    return unsure(uid, 'update_channel', e, [m.updateUnknown, ...channelLines(ch), ...beforeLines(fields), ...noteFor(fields)]);
   }
   const changed = fields.filter(([key]) => now[key] !== old[key]);
   return text([
