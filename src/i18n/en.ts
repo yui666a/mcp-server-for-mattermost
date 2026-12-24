@@ -485,9 +485,9 @@ export const en = {
   savePin: {
     saved: (id: string) => `Saved the post. You can list saved posts with list_saved_posts.\npost_id: ${id}`,
     unsaved: (id: string) => `If the post was saved, it was removed from your saved posts.\npost_id: ${id}`,
-    notMemberSave: 'You cannot save posts in a channel you have not joined.',
-    notMemberPin: 'You cannot pin posts in a channel you have not joined.',
-    notMemberUnpin: 'You cannot unpin posts in a channel you have not joined.',
+    notMemberSave: 'You cannot save posts in a channel you have not joined. If it is a public channel, you can join it with join_channel.',
+    notMemberPin: 'You cannot pin posts in a channel you have not joined. If it is a public channel, you can join it with join_channel.',
+    notMemberUnpin: 'You cannot unpin posts in a channel you have not joined. If it is a public channel, you can join it with join_channel.',
     // Not starting notMember with a space instead: it is also the whole text for a 404.
     joinCheck: (notMember: string) => `${joinCheckFailed} ${notMember}`,
     pinSystem: 'System messages cannot be pinned.',
@@ -542,6 +542,13 @@ export const en = {
     untried: (n: number, list: string) => `Not tried (${n}): ${list}`,
     historyShown: 'This is a private channel. The added users can now read its past posts too.',
     historyMaybe: 'This is a private channel. If the user was added, they can now read its past posts too.',
+    joined: 'Joined the channel.',
+    alreadyJoined: 'You have already joined this channel.',
+    joinCannotView: 'You do not have permission to view this channel. If it is a private channel, you cannot join it yourself: ask one of its members to add you.',
+    joinPrivate: 'You have not joined this private channel, and this tool joins public channels only. Ask one of its members to add you.',
+    joinForbidden: 'You do not have permission to join public channels in this team.',
+    joinNotInTeam: "You are not a member of the channel's team. Join the team first.",
+    joinGroupManaged: 'The members of this channel are managed by groups, and you are not in any of them.',
     stopped: (failure: string) => `Stopped here. ${failure} Running it again with the same users is safe: those already added are left as they are.`,
   },
   oauth: {
@@ -647,6 +654,7 @@ export const en = {
     emojiName: 'Part of the emoji name (e.g. party). Case-sensitive.',
     addChannelMembers:
       'Add users to a public or private channel. In a private channel they can then read all its past posts, which cannot be taken back: confirm the users and the channel with the user first. Mattermost posts a notice in the channel. Returns who was added, who already was a member, and who was not added and why.',
+    joinChannel: 'Join a public channel. Mattermost posts a notice in the channel that you joined. Private channels cannot be joined with this tool. Does nothing if you have already joined.',
     memberChannel: 'A channel ID, team/channel, or channel name. Not a DM or group DM.',
     memberUsers: (max: number) => `Users to add, each a user ID or @username (up to ${max}). They must be in the channel's team.`,
   },

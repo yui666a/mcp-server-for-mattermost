@@ -134,3 +134,49 @@ describe('add_channel_members', () => {
     expect(await memberIds(ch)).toEqual([ownerUser.id]);
   });
 });
+
+describe('join_channel', () => {
+  test('lets a regular user join a public channel, and says so the second time', async () => {
+    const ch = await channel('open', 'O');
+    const r = await member.call('join_channel', { channel: `open-${TAG}` });
+    expect(r.error).toBe(false);
+    expect(r.text).toContain('Type: public');
+    expect(r.text).toContain('Joined the channel.');
+    expect(await memberIds(ch)).toEqual([memberUser.id, ownerUser.id].sort());
+    const again = await member.call('join_channel', { channel: ch });
+    expect(again).toMatchObject({ error: false, text: expect.stringContaining('already joined') });
+  });
+
+  test('does not let a system administrator into a private channel, by ID or by name', async () => {
+    const ch = await channel('sealed', 'P');
+    for (const spec of [ch, `team-a/sealed-${TAG}`]) {
+      const r = await admin.call('join_channel', { channel: spec });
+      expect(r.error).toBe(true);
+      expect(r.text).toContain('this tool joins public channels only');
+    }
+    expect(await memberIds(ch)).toEqual([ownerUser.id]);
+  });
+
+  test('tells a regular user that a private channel needs a member to add them', async () => {
+    const r = await member.call('join_channel', { channel: await channel('hidden', 'P') });
+    expect(r.error).toBe(true);
+    expect(r.text).toContain('ask one of its members to add you');
+  });
+
+  test('does not join an archived channel', async () => {
+    const ch = await channel('shut', 'O');
+    await archive(ch);
+    const r = await member.call('join_channel', { channel: ch });
+    expect(r.error).toBe(true);
+    expect(r.text).toContain('archived');
+    expect(await memberIds(ch)).toEqual([ownerUser.id]);
+  });
+
+  test('is what save_post points to for a public channel not joined, and saving works after it', async () => {
+    const ch = await channel('saving', 'O');
+    const post = await mmApi<{ id: string }>(owner.token, 'POST', '/posts', { channel_id: ch, message: TAG });
+    expect((await member.call('save_post', { post_id: post.id })).text).toContain('join_channel');
+    expect((await member.call('join_channel', { channel: ch })).error).toBe(false);
+    expect((await member.call('save_post', { post_id: post.id })).error).toBe(false);
+  });
+});

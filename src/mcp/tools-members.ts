@@ -3,9 +3,10 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { msg } from '../i18n/index.ts';
 import { log } from '../log.ts';
+import { MmError } from '../mattermost/client.ts';
 import { InputError, oneLine, unformat } from './format.ts';
 import { itemError, mayHaveRun } from './mark-read.ts';
-import { resolveChannel, resolveUser, type Mm, type ResolvedChannel, type UserRef } from './resolve.ts';
+import { ChannelFetchError, resolveChannel, resolveUser, type Mm, type ResolvedChannel, type UserRef } from './resolve.ts';
 import { failure, failureText, guarded, text, type ToolContext } from './tool.ts';
 import { channelError, channelLines, kindOf } from './tools-read.ts';
 import { worded, wordOf, type Wording } from './tools-send.ts';
@@ -17,10 +18,13 @@ const isPublic = (ch: ResolvedChannel) => ch.raw.type === 'O';
 const head = (ch: ResolvedChannel) => [msg().read.typeLine(kindOf(ch.raw.type)), ...channelLines(ch)];
 const named = (u: UserRef) => `@${u.username} (user_id: ${u.id})`;
 
-async function openChannel(mm: Mm, uid: string, spec: string): Promise<ResolvedChannel> {
+async function openChannel(mm: Mm, uid: string, spec: string, forbidden?: string): Promise<ResolvedChannel> {
   // Not resolving it first: a DM that does not exist yet would be answered with "no DM yet", which reads as if one could be used.
   if (unformat(spec).startsWith('@')) throw new InputError(msg().members.direct);
-  const ch = await resolveChannel(mm, uid, spec).catch((e) => channelError(e, spec));
+  const ch = await resolveChannel(mm, uid, spec).catch((e) => {
+    if (forbidden && e instanceof ChannelFetchError && e.status === 403) throw new InputError(forbidden);
+    return channelError(e, spec);
+  });
   if (ch.raw.type !== 'O' && ch.raw.type !== 'P') throw new InputError(msg().members.direct);
   // Not leaving it to Mattermost: it adds members to an archived channel without an error.
   if ((ch.raw as { delete_at?: number }).delete_at) throw new InputError(msg().members.archived);
@@ -87,7 +91,10 @@ async function addMembers(mm: Mm, uid: string, args: { channel: string; users: s
   }
 
   const group = (say: (n: number, list: string) => string, us: UserRef[]) => (us.length ? [say(us.length, msg().format.list(us.map(named)))] : []);
-  const history = isPublic(ch) ? [] : added.length ? [msg().members.historyShown] : stopped?.unknown.length ? [msg().members.historyMaybe] : [];
+  const history = isPublic(ch) ? [] : [
+    ...(added.length ? [msg().members.historyShown] : []),
+    ...(stopped?.unknown.length ? [msg().members.historyMaybe] : []),
+  ];
   return text([
     ...head(ch),
     ...group(msg().members.added, added),
@@ -97,6 +104,31 @@ async function addMembers(mm: Mm, uid: string, args: { channel: string; users: s
     ...history,
     ...(stopped ? [msg().members.stopped(stopped.why)] : []),
   ].join('\n'), !!stopped || !(added.length || already.length));
+}
+
+const joinWording = (): Wording => ({
+  id: [
+    [403, PERMISSION, msg().members.joinForbidden],
+    [404, 'app.team.get_member.missing.app_error', msg().members.joinNotInTeam],
+    [400, 'api.channel.add_user.to.channel.failed.deleted.app_error', msg().members.joinNotInTeam],
+    [400, 'api.channel.add_members.user_denied', msg().members.joinGroupManaged],
+  ],
+});
+
+async function joinChannel(mm: Mm, uid: string, args: { channel: string }): Promise<CallToolResult> {
+  const ch = await openChannel(mm, uid, args.channel, `${msg().members.joinCannotView}${msg().common.retry}`);
+  const refusal = await mm.call(uid, 'GET', `/channels/${ch.id}/members/me`).then(() => undefined, (e) => {
+    if (e instanceof MmError && (e.status === 403 || e.status === 404)) return e.status;
+    throw e;
+  });
+  if (!refusal) return text([...head(ch), msg().members.alreadyJoined].join('\n'));
+  // Not leaving a private channel to Mattermost: it lets a system administrator into one they were never invited to.
+  if (!isPublic(ch)) {
+    throw new InputError(refusal === 404 ? msg().members.joinPrivate : `${msg().common.joinCheckFailed}${msg().common.retrySoon}${msg().common.askAdmin}`);
+  }
+  // Not stopping at a 403 as the other tools do: for a public channel it is what Mattermost answers to a user who has not joined.
+  await worded(mm.call(uid, 'POST', `/channels/${ch.id}/members`, { user_id: uid }), joinWording());
+  return text([...head(ch), msg().members.joined].join('\n'));
 }
 
 export function registerMemberTools(server: McpServer, ctx: ToolContext): void {
@@ -114,4 +146,12 @@ export function registerMemberTools(server: McpServer, ctx: ToolContext): void {
   }, guarded(ctx, 'add_channel_members', async (args: { channel: string; users: string[] }, extra: { signal: AbortSignal }) =>
     addMembers(mmOf(extra.signal), ctx.mmUserId, args),
   ) as unknown as ToolCallback<typeof addSchema>);
+  const joinSchema = { channel: z.string().min(1).describe(msg().descriptions.memberChannel) };
+  server.registerTool('join_channel', {
+    description: msg().descriptions.joinChannel,
+    inputSchema: joinSchema,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+  }, guarded(ctx, 'join_channel', async (args: { channel: string }, extra: { signal: AbortSignal }) =>
+    joinChannel(mmOf(extra.signal), ctx.mmUserId, args),
+  ) as unknown as ToolCallback<typeof joinSchema>);
 }

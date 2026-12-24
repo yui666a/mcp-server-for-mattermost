@@ -79,7 +79,7 @@ describe('add_channel_members', () => {
   test('tells the added, the ones already in, and the ones not added with the reason', async () => {
     base({}, [id('b')]);
     routes[MEMBERS] = async (r) => ((await r.json()).user_id === id('d') ? err(404, 'app.team.get_member.missing.app_error') : Response.json({}, { status: 201 }));
-    const r = await add(['@ann', id('b'), '@dan', '@nobody', 'plain']);
+    const r = await add(['@dan', '@ann', id('b'), '@nobody', 'plain']);
     expect(r.isError).toBe(false);
     expect(r.text).toBe([
       'Type: public',
@@ -190,6 +190,22 @@ describe('add_channel_members', () => {
     expect(adds()).toBe(0);
   });
 
+  test('an outage while reading who is a member is returned as it is, with nothing added', async () => {
+    base();
+    routes[`${MEMBERS}/ids`] = () => new Response('', { status: 503 });
+    const r = await add(['@ann']);
+    expect(r).toEqual({ isError: true, text: 'Cannot connect to Mattermost for the moment. Wait a while and retry.' });
+    expect(adds()).toBe(0);
+  });
+
+  test('tells both what was shown and what may have been when an outage follows an add to a private channel', async () => {
+    base({ type: 'P' });
+    routes[MEMBERS] = async (r) => ((await r.json()).user_id === id('b') ? new Response('', { status: 500 }) : Response.json({}, { status: 201 }));
+    const { text } = await add(['@ann', '@ben']);
+    expect(text).toContain('The added users can now read');
+    expect(text).toContain('If the user was added, they can now read');
+  });
+
   test('refuses an archived channel, which Mattermost would accept', async () => {
     base({ delete_at: 5 });
     const r = await add(['@ann']);
@@ -214,5 +230,88 @@ describe('add_channel_members', () => {
     hits = [];
     expect((await add(names)).isError).toBe(true);
     expect(hits).toEqual([]);
+  });
+});
+
+describe('join_channel', () => {
+  const ME = `GET /channels/${CH}/members/me`;
+  const join = (ch = CH) => setup().call('join_channel', { channel: ch });
+
+  test('is annotated as a change that can be undone', async () => {
+    expect((await setup().tools()).find((t) => t.name === 'join_channel')?.annotations)
+      .toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: true });
+  });
+
+  // 403 is what a user gets for a public channel they have not joined, 404 what a system administrator gets.
+  test.each([403, 404])('joins a public channel as the caller when the membership check answers %i', async (status) => {
+    base();
+    routes[ME] = () => err(status, 'x');
+    const r = await join();
+    expect(r.isError).toBe(false);
+    expect(r.text).toBe(`Type: public\nChannel: channel_id: ${CH}, name: proj, display name: Project\nTeam: team-a (team_id: t1)\nJoined the channel.`);
+    expect(bodies[`/channels/${CH}/members`]).toEqual({ user_id: 'u1' });
+  });
+
+  test.each(['O', 'P'])('says so and writes nothing when already in a channel of type %s', async (type) => {
+    base({ type });
+    routes[ME] = () => ({ user_id: 'u1' });
+    const r = await join();
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain('You have already joined this channel.');
+    expect(adds()).toBe(0);
+  });
+
+  test.each([
+    [404, 'this tool joins public channels only'],
+    [403, 'Could not check whether you have joined this channel'],
+  ])('does not join a private channel the caller can see, when the membership check answers %i', async (status, want) => {
+    base({ type: 'P' });
+    routes[ME] = () => err(status, 'x');
+    const r = await join();
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain(want);
+    expect(adds()).toBe(0);
+  });
+
+  test('tells who can let the caller in when the channel cannot be viewed', async () => {
+    routes[`GET /channels/${CH}`] = () => err(403, PERMISSION);
+    const r = await join();
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain('ask one of its members to add you');
+  });
+
+  test.each([
+    ['an archived channel', CH, { delete_at: 5 }, 'archived'],
+    ['a DM given by ID', CH, { type: 'D', team_id: '', name: 'x' }, 'there is no joining one'],
+    ['a DM given by name', '@ann', {}, 'there is no joining one'],
+  ])('refuses %s, even one the caller is in', async (_, spec, over, want) => {
+    base(over);
+    routes['GET /users/me/teams'] = () => [{ id: 't1', name: 'team-a' }];
+    routes[ME] = () => ({ user_id: 'u1' });
+    const r = await join(spec);
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain(want);
+    expect(adds()).toBe(0);
+  });
+
+  test.each([
+    [403, PERMISSION, 'permission to join public channels'],
+    [404, 'app.team.get_member.missing.app_error', "not a member of the channel's team"],
+    [400, 'api.channel.add_user.to.channel.failed.deleted.app_error', "not a member of the channel's team"],
+    [400, 'api.channel.add_members.user_denied', 'managed by groups'],
+  ])('words a refusal %i %s', async (status, errorId, want) => {
+    base();
+    routes[ME] = () => err(403, PERMISSION);
+    routes[MEMBERS] = () => err(status, errorId);
+    const r = await join();
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain(want);
+  });
+
+  test('an outage of the membership check does not lead to joining', async () => {
+    base();
+    routes[ME] = () => new Response('', { status: 503 });
+    expect((await join()).isError).toBe(true);
+    expect(adds()).toBe(0);
   });
 });
