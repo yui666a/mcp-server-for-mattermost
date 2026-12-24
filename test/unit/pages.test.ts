@@ -23,7 +23,7 @@ test('consent page shows the redirect URI and the permission, and warns only for
   const p = { clientName: 'Claude', redirectUri: 'https://claude.ai/api/mcp/auth_callback', loopback: false, sessionId: 's', csrf: 'c' };
   const html = consentPage(p);
   expect(html).toContain('https://claude.ai/api/mcp/auth_callback');
-  expect(html).toContain('Read and write messages, join channels, and add members to channels, as your Mattermost account');
+  expect(html).toContain('Read and write messages, create and join channels, change the purpose and header of channels, and add members to channels, as your Mattermost account');
   expect(html).not.toContain('Approve only if you started the Claude Code or Codex connection yourself');
   expect(html).toContain('name="session_id" value="s"');
   expect(html).toContain('name="csrf" value="c"');
