@@ -692,7 +692,7 @@ export const en = {
     listScheduledId: 'Return only this scheduled message, with its full text.',
     listScheduled: 'List your scheduled messages by scheduled time, with status and failure reason.',
     listDrafts:
-      'List your saved drafts, last edited first. Pass channel to get one draft with its full text (the list may cut the text and indents lines after the first). What the read tools return leaves out characters that are not displayed and kanji variant selectors, except those emoji or spelling need, so copying it removes them, and send_message then does not delete the draft, as the text differs. Drafts with only attachments and drafts in channels you are not in do not appear.',
+      'List your saved drafts, last edited first. Pass channel to get one draft with its full text (the list may cut the text and indents lines after the first). What the read tools return leaves out characters that are not displayed and kanji variant selectors, except those emoji or spelling need, so copying it removes them. When it does, the text differs and send_message does not delete the draft. Drafts with only attachments and drafts in channels you are not in do not appear.',
     listDraftsChannel: 'Return only the draft for this channel, with its full text. A channel ID, team/channel, channel name, @username (DM), or @a,b (group DM).',
     listDraftsRootId: 'post_id of the thread root, to get a reply draft. Needs channel.',
     updateMessage: 'New message, replacing the whole text',
