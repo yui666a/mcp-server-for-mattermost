@@ -97,7 +97,7 @@ test('Mattermost takes the given time as seconds, and takes another time for the
   await vi.waitFor(() => expect(acked(id)).toEqual([FAR, FAR + 3600]), 5000);
 });
 
-test('a deleted post is refused as not found, though Mattermost itself would accept it', async () => {
+test('a deleted post is refused as not found', async () => {
   const id = await bobPost(open.id);
   await mmApi(bobMm, 'DELETE', `/posts/${id}`);
   const r = await remind(id, FAR);

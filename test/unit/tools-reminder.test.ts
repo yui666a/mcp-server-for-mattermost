@@ -75,8 +75,9 @@ test('it is marked as destructive, since the time it replaces cannot be read bac
   expect(tool?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: true });
 });
 
-test('the descriptions say, before the call, what cannot be undone and which times are accepted', async () => {
+test('the descriptions say, before the call, how it arrives, what cannot be undone and which times are accepted', async () => {
   const tool = (await setup().tools()).find((t) => t.name === 'set_post_reminder')!;
+  expect(tool.description).toContain('at the given time, or up to about 5 minutes later, Mattermost sends you a DM from its system bot');
   expect(tool.description).toContain('Replaces the reminder already set on the post, if any.');
   expect(tool.description).toContain('cannot be listed or cancelled');
   expect(tool.inputSchema.properties.at.description).toContain('1 minute to 400 days from now');

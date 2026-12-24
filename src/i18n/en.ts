@@ -650,7 +650,7 @@ export const en = {
     pinPost: 'Pin a post to its channel (visible to everyone in it).',
     unpinPost: 'Unpin a post, even one pinned by someone else.',
     setPostReminder:
-      'Set a reminder for yourself about a post: at the given time, Mattermost sends you a DM from its system bot with a link to the post. Replaces the reminder already set on the post, if any. Reminders cannot be listed or cancelled, here or in Mattermost.',
+      'Set a reminder for yourself about a post: at the given time, or up to about 5 minutes later, Mattermost sends you a DM from its system bot with a link to the post. Replaces the reminder already set on the post, if any. Reminders cannot be listed or cancelled, here or in Mattermost.',
     reminderAt: (form: string) => `When to be reminded, ${form}, 1 minute to 400 days from now`,
     setStatus:
       'Change your availability. When dnd ends, the previous status returns; if you set dnd while already dnd, it returns to dnd. online clears the manual setting and returns to automatic. Out of office cannot be set, and changing the status while out of office stops the auto-reply.',
