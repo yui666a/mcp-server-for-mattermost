@@ -993,8 +993,14 @@ export function registerReadTools(server: McpServer, ctx: ToolContext): void {
     const teams = (await myTeams(mm, uid)).sort((a, b) => a.name.localeCompare(b.name));
     if (!teams.length) return msg().read.noMyTeams;
     // Not showing invite_id, which Mattermost returns here: anyone who has it can join the team.
-    return [msg().read.myTeamsHead, ...teams.map((t) =>
-      msg().read.myTeamRow(t.name, t.id, oneLine(t.display_name ?? '') || t.name, oneLine(t.description ?? '')))].join('\n');
+    return [msg().read.myTeamsHead, ...teams.flatMap((t) => {
+      const description = oneLine(t.description ?? '');
+      return [
+        msg().channels.team(t.name, t.id, oneLine(t.display_name ?? '') || t.name),
+        // Not on the line above: users write the display name, and one ending like a description would pass for it.
+        ...(description ? [`    ${msg().read.myTeamDescription(description)}`] : []),
+      ];
+    })].join('\n');
   });
 
   tool('get_channel', msg().descriptions.getChannel,

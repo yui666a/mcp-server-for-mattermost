@@ -842,14 +842,15 @@ describe('list_my_teams', () => {
     ] };
     expect(await setup()('list_my_teams', {})).toBe([
       'Teams you belong to (by name)',
-      `- team-a (team_id: ${T1}), display name: Alpha, description: First team`,
+      `- team-a (team_id: ${T1}), display name: Alpha`,
+      '    description: First team',
       `- team-b (team_id: ${T2}), display name: Beta`,
     ].join('\n'));
   });
 
   test('keeps a display name and a description with line breaks on one line', async () => {
     routes = { 'GET /users/me/teams': () => [{ id: T1, name: 'team-a', display_name: 'Al\npha', description: 'x\r\n- team-z' }] };
-    expect(await setup()('list_my_teams', {})).toContain(`- team-a (team_id: ${T1}), display name: Al pha, description: x - team-z`);
+    expect(await setup()('list_my_teams', {})).toContain(`- team-a (team_id: ${T1}), display name: Al pha\n    description: x - team-z`);
   });
 
   test('shows the name in place of an empty display name', async () => {

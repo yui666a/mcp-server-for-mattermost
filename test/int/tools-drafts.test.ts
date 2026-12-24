@@ -27,6 +27,7 @@ let b: { id: string };
 let dm: { id: string };
 let root: string;
 const channels: string[] = [];
+const archived: string[] = [];
 const drafts: [channelId: string, rootId: string][] = [];
 
 const list = async (args: Record<string, unknown> = {}): Promise<Result> => {
@@ -77,7 +78,7 @@ beforeAll(async () => {
 afterAll(async () => {
   // Not stopping at the first failure: one draft that cannot be deleted must not leave the others and the channels behind.
   const done = await Promise.allSettled(drafts.map(([ch, r]) => mmApi(aliceMm, 'DELETE', `/users/${e.users.alice.id}/channels/${ch}/drafts${r ? `/${r}` : ''}`)));
-  done.push(...await Promise.allSettled(channels.map((id) => mmApi(e.adminToken, 'DELETE', `/channels/${id}`))));
+  done.push(...await Promise.allSettled(channels.filter((id) => !archived.includes(id)).map((id) => mmApi(e.adminToken, 'DELETE', `/channels/${id}`))));
   vi.restoreAllMocks();
   const failed = done.flatMap((d) => (d.status === 'rejected' ? [d.reason] : []));
   if (failed.length) throw new AggregateError(failed, 'cleanup failed');
@@ -116,4 +117,14 @@ test('returns the full text of one draft, and of the reply draft in the same cha
   const none = await list({ channel: b.id, root_id: root });
   expect(none.isError).toBe(true);
   expect(none.content[0].text).toContain('No draft is saved for this destination.');
+});
+
+test('lists and returns in full a draft whose channel was archived after it was saved', async () => {
+  const c = await mmApi<{ id: string }>(aliceMm, 'POST', '/channels', { team_id: e.teams.a.id, name: `dr-arch-${TAG}`, display_name: `dr-arch ${TAG}`, type: 'P' });
+  channels.push(c.id);
+  await save(c.id, `${TAG} archived`);
+  await mmApi(aliceMm, 'DELETE', `/channels/${c.id}`);
+  archived.push(c.id);
+  expect((await list({ limit: 50 })).content[0].text).toContain(`channel_id: ${c.id}, name: dr-arch-${TAG}, archived`);
+  expect((await list({ channel: c.id })).content[0].text.endsWith(`\n${TAG} archived`)).toBe(true);
 });

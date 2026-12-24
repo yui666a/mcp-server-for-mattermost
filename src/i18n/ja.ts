@@ -172,8 +172,7 @@ export const ja: Messages = {
     noMyChannels: '参加しているチャンネルはありません。',
     myChannelsRest: (n: number) => `（更新されたチャンネルがほかに ${n} 件あり、このページに収まりませんでした。cursor を付けずに最初のページから取り直してください）`,
     myTeamsHead: '参加しているチーム（名前順）',
-    myTeamRow: (name: string, id: string, display: string, description: string) =>
-      `- ${name}（team_id: ${id}）、表示名: ${display}${description && `、説明: ${description}`}`,
+    myTeamDescription: (description: string) => `説明: ${description}`,
     noMyTeams: '参加しているチームはありません。',
     typeLine: (kind: string) => `種類: ${kind}`,
     purposeLabel: '目的',
@@ -687,7 +686,7 @@ export const ja: Messages = {
     listScheduledId: 'この予約だけを、本文の全文つきで返します。',
     listScheduled: '自分の予約を予定時刻順に、状態と失敗の理由つきで一覧します。',
     listDrafts:
-      '保存済みの自分の下書きを、最終編集の新しい順に一覧します。channel を渡すと、その下書き 1 件を全文つきで返します（一覧は本文を途中で切ることがあり、2 行目以降を字下げします）。読み取りの出力は、絵文字や綴りに要るもののほかは、表示されない文字と漢字の異体字の指定を含まないので、書き写すとそれらは消えます。添付だけの下書きはサーバーに保存されないため、出ません。',
+      '保存済みの自分の下書きを、最終編集の新しい順に一覧します。channel を渡すと、その下書き 1 件を全文つきで返します（一覧は本文を途中で切ることがあり、2 行目以降を字下げします）。読み取りの出力は、絵文字や綴りに要るもののほかは、表示されない文字と漢字の異体字の指定を含まないので、書き写すとそれらは消え、本文が変わるので、send_message で送っても下書きは消えません。添付だけの下書きと、参加していないチャンネルの下書きは出ません。',
     listDraftsChannel: 'このチャンネルの下書きだけを、本文の全文つきで返します。チャンネル ID、team/channel、チャンネル名、@username（DM）、@a,b（グループ DM）のいずれか。',
     listDraftsRootId: '返信の下書きを取るときの、スレッドのルート投稿の post_id。channel も要ります。',
     updateMessage: '新しい本文。本文全体を置き換えます',

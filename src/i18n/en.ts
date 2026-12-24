@@ -177,8 +177,7 @@ export const en = {
     noMyChannels: 'You belong to no channels.',
     myChannelsRest: (n: number) => `(${plural(n, 'more channel was', 'more channels were')} updated and did not fit on this page. Start again from the first page without a cursor.)`,
     myTeamsHead: 'Teams you belong to (by name)',
-    myTeamRow: (name: string, id: string, display: string, description: string) =>
-      `- ${name} (team_id: ${id}), display name: ${display}${description && `, description: ${description}`}`,
+    myTeamDescription: (description: string) => `description: ${description}`,
     noMyTeams: 'You belong to no team.',
     typeLine: (kind: string) => `Type: ${kind}`,
     purposeLabel: 'Purpose',
@@ -693,7 +692,7 @@ export const en = {
     listScheduledId: 'Return only this scheduled message, with its full text.',
     listScheduled: 'List your scheduled messages by scheduled time, with status and failure reason.',
     listDrafts:
-      'List your saved drafts, last edited first. Pass channel to get one draft with its full text (the list may cut the text and indents lines after the first). What the read tools return leaves out characters that are not displayed and kanji variant selectors, except those emoji or spelling need, so copying it removes them. Drafts with only attachments are not saved on the server and do not appear.',
+      'List your saved drafts, last edited first. Pass channel to get one draft with its full text (the list may cut the text and indents lines after the first). What the read tools return leaves out characters that are not displayed and kanji variant selectors, except those emoji or spelling need, so copying it removes them, and send_message then does not delete the draft, as the text differs. Drafts with only attachments and drafts in channels you are not in do not appear.',
     listDraftsChannel: 'Return only the draft for this channel, with its full text. A channel ID, team/channel, channel name, @username (DM), or @a,b (group DM).',
     listDraftsRootId: 'post_id of the thread root, to get a reply draft. Needs channel.',
     updateMessage: 'New message, replacing the whole text',

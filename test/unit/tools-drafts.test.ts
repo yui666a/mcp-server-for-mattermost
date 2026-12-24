@@ -232,6 +232,11 @@ describe('list_drafts without channel', () => {
     expect(await setup().list({}, true)).toContain('Too many calls');
   });
 
+  test('refuses a cursor asking for more than the maximum per page', async () => {
+    const cursor = Buffer.from(JSON.stringify({ as_of: 1, checked_at: 1, last: { t: 1, id: TOWN }, per_page: 51 })).toString('base64url');
+    expect(await setup().list({ cursor }, true)).toContain('The cursor is invalid');
+  });
+
   test('refuses root_id without channel', async () => {
     expect(await setup().list({ root_id: ROOT }, true)).toContain('root_id needs channel');
     expect(hits).toEqual([]);

@@ -597,7 +597,8 @@ A draft is one per combination of user, channel and `root_id`, and saving is an 
 - Attached files that Mattermost returns no information for (deleted, already posted, or a failed lookup) are shown with the `file_id` only and a note, because sending the draft may not attach them
 - When only acknowledgement or persistent notifications are set, the priority is empty in Mattermost. The line is still shown, as `standard`
 - If the user has turned off draft sync, the drafts left on the server are returned with a note that they may be old. Refusing, as `save_draft` does, would hide drafts that come back to the screen once sync is turned on again
-- Not shown: drafts with only attachments (Mattermost does not save them on the server), drafts of channels the user has left, and reply drafts whose root post was deleted (Mattermost deletes them along with the post)
+- `save_draft` still tells the client to have the user append on the screen when the existing draft exceeds 200 characters, although `list_drafts` returns the full text. Overwriting with a copy loses the attached files, the priority and the characters left out of the output, which appending on the screen keeps
+- Not shown: drafts with only attachments (Mattermost does not save them on the server), drafts of channels the user is not in, and reply drafts whose root post was deleted (Mattermost deletes them along with the post)
 
 ### Creating channels
 
