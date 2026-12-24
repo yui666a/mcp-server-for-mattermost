@@ -35,6 +35,7 @@ describe('sentences joined with no separator', () => {
   const JOINED = [
     'channels.askAdminUpdate',
     'common.askAdmin', 'common.retry', 'common.retrySoon',
+    'members.joinFirst', 'members.joinPublicOnly',
     'markRead.clearRetry', 'markRead.mentionNotCleared',
     'read.commaFullWidth', 'read.readAgainLatest', 'read.readAgainSince',
     'resolve.sameNameExists',

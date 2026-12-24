@@ -147,9 +147,9 @@ describe('the checks before save_post, pin_post and unpin_post', () => {
     });
 
   const NOT_MEMBER: Record<string, string> = {
-    save_post: 'You cannot save posts in a channel you have not joined.',
-    pin_post: 'You cannot pin posts in a channel you have not joined.',
-    unpin_post: 'You cannot unpin posts in a channel you have not joined.',
+    save_post: 'You cannot save posts in a channel you have not joined. If it is a public channel that is not archived, you can join it with join_channel.',
+    pin_post: 'You cannot pin posts in a channel you have not joined. If it is a public channel that is not archived, you can join it with join_channel.',
+    unpin_post: 'You cannot unpin posts in a channel you have not joined. If it is a public channel that is not archived, you can join it with join_channel.',
   };
   test.each(CHECKED.flatMap((name) => [[name, 403], [name, 404]] as const))(
     '%s refuses a post of a channel the user has not joined (members/me %i)', async (name, status) => {

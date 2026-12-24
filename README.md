@@ -61,6 +61,8 @@ This project targets the other case:
 | `search_emoji` | Find custom emoji by part of their name, for `add_reaction` and `set_custom_status` (standard emoji are not included) |
 | `set_status` | Set the user's own status (online, away, do not disturb with an optional end time, offline) |
 | `set_custom_status` / `clear_custom_status` | Set or clear the user's own custom status (emoji, text, expiry) |
+| `add_channel_members` | Add up to 20 users to a public or private channel, reporting who was added, who already was a member, and who was not added and why (users added to a private channel, and guests added to a public one, can read its past posts) |
+| `join_channel` | Join a public channel |
 
 Times are handled in the time zone set by `TIME_ZONE` (an IANA time zone name, default `UTC`): a time for `schedule_message`, `set_status` (`dnd_until`), or `set_custom_status` (`until`) written without an offset (`YYYY-MM-DDTHH:mm[:ss[.sss]]`) is read as a `TIME_ZONE` time, so append `Z` or `+hh:mm` (`-hh:mm`) for another zone. In a `TIME_ZONE` with daylight saving time, a time without an offset that the clocks skip is an error, and one that occurs twice is read as the earlier one (give an offset to mean the later one). Search dates (`on:`, `before:`, `after:`) are days in `TIME_ZONE`, and output shows each time in both UTC and `TIME_ZONE` (UTC only when `TIME_ZONE` is UTC).
 

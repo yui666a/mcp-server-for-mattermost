@@ -16,7 +16,7 @@
   2. `read_channel` で `@<作業者のユーザー名>` を読み、その投稿に `添付:` の行（`file_id`、名前、種類、大きさ、幅と高さ）が出ることを見る
   3. その `file_id` で `get_file` を呼び、画像に書かれた文字をモデルに読ませる。クライアントの画面に画像が表示されるかと、モデルが中身を答えられたかを分けて見る
   4. 確かめ終えたら、Web でその投稿を消す
-- 書き込み系のツールは、作業者自身の DM の中だけで確かめる。他のチャンネルや利用者の投稿には触れない
+- 書き込み系のツールは、作業者自身の DM の中だけで確かめる（チャンネルへの参加とメンバーの追加を除く。この 2 つは、下の手順で確認用のチャンネルを作って確かめる）。他のチャンネルや利用者の投稿には触れない
   1. `send_message` で `@<作業者のユーザー名>` に投稿する
   2. その投稿に `add_reaction`（例 `white_check_mark`）を呼び、画面で付いたことを見る。`remove_reaction` で外し、画面で消えたことを見る。同じ投稿に `save_post` を呼んで画面の保存した投稿に出ること、`pin_post` を呼んで画面のピン留めに出ることを見る。`unsave_post` と `unpin_post` で外し、画面から消えたことを見る
   3. `edit_message` で本文を変え、画面で変わったことを見る。`delete_message` で消し、画面から消えたことを見る
@@ -39,6 +39,11 @@
   2. `list_followed_threads` を呼び、そのスレッドが出ることを見る（自分が返信したスレッドは、Mattermost が自動でフォローする）
   3. `unfollow_thread` を呼び、`list_followed_threads` から消えることを見る。`follow_thread` を呼び、戻ることを見る
   4. 確かめたら `delete_message` で返信、親投稿の順に消す（返信のある親投稿は消せないため）
+- チャンネルへの参加とメンバーの追加を、確認用に作った公開のチャンネルで確かめる。追加される人には Mattermost の通知が届くので、相手になる同じチームの利用者 1 人に先に頼んでおく
+  1. Web で確認用の公開のチャンネルを作り、そのチャンネルから抜ける
+  2. そのチャンネルを `join_channel` に渡し、画面で参加しているチャンネルに戻ったことを見る
+  3. そのチャンネルと、相手の利用者と作業者自身を `add_channel_members` に渡し、相手が追加した人、作業者が既にメンバーだった人として返ることを見る。画面のメンバーの一覧に相手が出ることも見る
+  4. 確かめ終えたら、Web でそのチャンネルをアーカイブする
 - 在席状況とカスタムステータスを、作業者自身のステータスで確かめる。不在（ooo）か取り込み中にしている間は確かめない（不在から変えると Mattermost が自動返信を止め、MCP からは戻せない。取り込み中から取り込み中を設定し直すと、元の終了時刻の後も取り込み中が続く）
   1. 始める前に、`get_user` で自分を読み、`在席:` の行（`（手動で設定）` が付いているか）を控える。カスタムステータスは Web で控える
   2. `set_status` で `dnd` に 10 分ほど後の `dnd_until` を付けて呼び、画面の在席状況が取り込み中になることを見る。`get_user` で自分を読み、`取り込み中（終了: …）` が出ることも見る
@@ -63,7 +68,7 @@ docker compose logs --no-log-prefix mcp | grep '"event":"tool_call"'
 | `event` | 内容 |
 |---|---|
 | `tool_call` | ツールの呼び出し。`mm_user_id`、`tool`、`outcome`（`ok`、`tool_error`、`input_error`、`invalid_args`（ツールを呼ぶ前に MCP SDK が、inputSchema に合わない引数を断った。受けない引数、型・形式・長さ・範囲の誤り、必須の欠け。`input_error` は、スキーマには合うがツールが処理の中で断ったもの）、`reauthorize`、`rate_limited`、`upstream_unavailable`、`mm_error`、`error`）、`ms` |
-| `tool_interrupted` | 再ログイン・429・Mattermost の停止などで、`mark_as_read` が途中で中断したか、`create_channel` か `update_channel` の結果が分からなくなり、分かっていることをツールのエラーとして返したとき。`mm_user_id`、`tool`、`outcome`（中断の原因。`tool_call` の `outcome` と同じ値。このとき `tool_call` の `outcome` は `tool_error` になる） |
+| `tool_interrupted` | 再ログイン・429・Mattermost の停止などで、`mark_as_read` か `add_channel_members` が途中で中断したか、`create_channel` か `update_channel` の結果が分からなくなり、分かっていることをツールのエラーとして返したとき。`mm_user_id`、`tool`、`outcome`（中断の原因。`tool_call` の `outcome` と同じ値。このとき `tool_call` の `outcome` は `tool_error` になる） |
 | `scheduled_post` | 予約の投稿の結果。`mm_user_id`、`outcome` |
 | `upload` | `prepare_upload` の URL へのアップロード。`mm_user_id`、`outcome`（`ok`、`too_large`、`client_gone`（本文の途中で接続が切れた）、`stalled`（本文を待つ間に 15 秒データが来なかった）、`InputError`、`MmError`、`RateLimited`、`UpstreamUnavailable` など）、`files`（Mattermost へ送れた件数）、`bytes`（受け取ったファイルの合計）、`ms`。URL が無効なときと、同時に処理できる件数を超えたときは出ない |
 | `download` | `prepare_download` の URL からのダウンロード。`mm_user_id`、`outcome`（`ok`、`stalled`（成功の応答の後に 15 秒データが動かなかった）、`client_gone`（接続が切れた）、`upstream_failed`（送る途中で Mattermost からの受信が失敗した）、ヘッダーを送る前の失敗（Mattermost のエラーの応答を含む）は `MmError`、`RateLimited`、`UpstreamUnavailable`、`Reauthorize` など）、`bytes`（送った大きさ）、`ms`。URL が無効なときは出ない。ヘッダーを送る前の失敗で Mattermost が返したステータスは、同じ利用者の `GET /files/<file_id>` の `mm_api` の行（`ts` が、`download` の行の `ts` から `ms` を引いた時刻から `ts` まで）で引く。トークンのリフレッシュの後に送り直すと複数の行が出るので、最後の行を見る。`get_file` や別のダウンロードも同じ `path` を呼び、`download` の行には `file_id` が無いので、同じ利用者が並べて取ったときは組を決められない。`outcome` が `Reauthorize` なら、最後の行が何であっても再ログインが必要。それ以外で、最後の行が `mm_api_failed` なら応答を受けられなかった（届かない、期限切れ、応答の前の切断）。401 で終わっていれば、トークンのリフレッシュの失敗か、送り直す前の期限切れか切断。どちらの行も無ければ、このサーバーの同時実行の枠か 1 分あたりの上限で断った |
