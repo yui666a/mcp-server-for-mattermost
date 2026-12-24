@@ -558,7 +558,7 @@ export const en = {
     appName: 'App name',
     nameNotice: '(The name is self-declared by whoever registered the app and has not been verified.)',
     grants: 'Permissions requested',
-    grantsValue: 'Read and write messages as your Mattermost account',
+    grantsValue: 'Read and write messages, join channels, and add members to channels, as your Mattermost account',
     approve: 'Approve and log in to Mattermost',
     deny: 'Deny',
     errorTitle: 'Error',

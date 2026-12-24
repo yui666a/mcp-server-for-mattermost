@@ -127,10 +127,10 @@ async function joinChannel(mm: Mm, uid: string, args: { channel: string }): Prom
     throw new InputError(refusal === 404 ? msg().members.joinPrivate : `${msg().common.joinCheckFailed}${msg().common.retrySoon}${msg().common.askAdmin}`);
   }
   // Not stopping at a 403 as the other tools do: for a public channel it is what Mattermost answers to a user who has not joined.
-  await mm.call(uid, 'POST', `/channels/${ch.id}/members`, { user_id: uid }).catch((e) => {
-    // Not worded: it leaves a message it does not know as it is, and a plugin that rejects the join writes its own, line breaks included.
-    throw e instanceof MmError ? new InputError(wordOf(e, joinWording()) ?? oneLine(failureText(e))) : e;
-  });
+  await worded(mm.call(uid, 'POST', `/channels/${ch.id}/members`, { user_id: uid }).catch((e) => {
+    // Not left as it is: a plugin that rejects the join writes the message, line breaks included.
+    throw e instanceof MmError ? new MmError(e.status, e.id, oneLine(e.message)) : e;
+  }), joinWording());
   return text([...head(ch), msg().members.joined].join('\n'));
 }
 
