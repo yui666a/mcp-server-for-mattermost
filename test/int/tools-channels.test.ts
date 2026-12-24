@@ -106,7 +106,7 @@ describe('create_channel', () => {
     const c = await byBob(`ch-secret-${TAG}`, 'P');
     const r = await create({ name: c.name });
     expect(r.isError).toBe(true);
-    expect(textOf(r)).toContain('You cannot see that channel');
+    expect(textOf(r)).toContain('That channel could not be read');
     expect(textOf(r)).not.toContain(c.id);
   });
 

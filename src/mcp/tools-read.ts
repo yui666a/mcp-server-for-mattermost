@@ -395,7 +395,7 @@ export async function resolveInFilters(mm: Mm, userId: string, terms: string): P
   return { terms: rewritten, notes, archived: found.archived };
 }
 
-const kindOf = (type: string) => msg().read.kinds[type] ?? type;
+export const kindOf = (type: string) => msg().read.kinds[type] ?? type;
 
 const listed = <T>(all: T[], c: { offset: number; per_page: number } | undefined, limit: number) => {
   const per = c?.per_page ?? limit;

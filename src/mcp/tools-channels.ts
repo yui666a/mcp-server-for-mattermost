@@ -7,7 +7,7 @@ import { CallAborted, MmError, RateLimited, Reauthorize, UpstreamUnavailable } f
 import { formatTime, indented, InputError, oneLine, unformat } from './format.ts';
 import { myTeams, resolveChannel, type Mm, type MmChannelFull, type MmTeam } from './resolve.ts';
 import { failure, failureText, guarded, text, type ToolContext } from './tool.ts';
-import { channelError, channelLines } from './tools-read.ts';
+import { channelError, channelLines, kindOf } from './tools-read.ts';
 import { worded, type Wording } from './tools-send.ts';
 
 const TYPES = { public: 'O', private: 'P' } as const;
@@ -17,7 +17,6 @@ const EXISTS = 'store.sql_channel.save_channel.exists.app_error';
 
 type Channel = MmChannelFull & { creator_id: string; create_at: number; delete_at: number };
 
-const kindOf = (type: string) => msg().read.kinds[type] ?? type;
 const linesOf = (c: Channel, team: MmTeam): string[] => [
   ...channelLines({ id: c.id, name: c.name, displayName: c.display_name, teamId: team.id, teamName: team.name, archived: !!c.delete_at }),
   msg().read.typeLine(kindOf(c.type)),
@@ -44,7 +43,7 @@ type CreateArgs = { type: keyof typeof TYPES; name: string; display_name: string
 
 // Not every failure: after a refusal or before the request went out, nothing was done. Not an aborted call either: there is no one left to read the output.
 const mayHaveRun = (e: unknown): boolean => (e instanceof RateLimited
-  ? !!e.doubt
+  ? e.doubt
   : (e instanceof Reauthorize || (e instanceof UpstreamUnavailable && !(e instanceof CallAborted))) && e.sent);
 
 // Not an InputError: tool_call would count an outage as input the tool refused.
@@ -132,7 +131,6 @@ async function updateChannel(mm: Mm, uid: string, args: UpdateArgs): Promise<Cal
   const ch = await resolveChannel(mm, uid, args.channel).catch((e) => channelError(e, args.channel));
   const old = ch.raw;
   const beforeLines = (list: typeof fields) => list.flatMap(([key, label]) => indented(m.before(label), old[key] || none));
-  const noteFor = (list: typeof fields) => (list.some(([key]) => old[key]) ? [m.restoreNote] : []);
   const wording: Wording = {
     id: [
       ...tooLong(),
@@ -146,7 +144,7 @@ async function updateChannel(mm: Mm, uid: string, args: UpdateArgs): Promise<Cal
     now = await worded(mm.call<MmChannelFull>(uid, 'PUT', `/channels/${ch.id}/patch`, { purpose: args.purpose, header: args.header }), wording);
   } catch (e) {
     if (!mayHaveRun(e)) throw e;
-    return unsure(uid, 'update_channel', e, [m.updateUnknown, ...channelLines(ch), ...beforeLines(fields), ...noteFor(fields)]);
+    return unsure(uid, 'update_channel', e, [m.updateUnknown, ...channelLines(ch), ...beforeLines(fields), m.restoreNote]);
   }
   const changed = fields.filter(([key]) => now[key] !== old[key]);
   return text([
@@ -158,7 +156,7 @@ async function updateChannel(mm: Mm, uid: string, args: UpdateArgs): Promise<Cal
         ? [...beforeLines([f]), ...indented(m.now(label), now[key] || none)]
         : indented(m.unchanged(label), now[key] || none);
     }),
-    ...noteFor(changed),
+    ...(changed.length ? [m.restoreNote] : []),
   ].join('\n'));
 }
 

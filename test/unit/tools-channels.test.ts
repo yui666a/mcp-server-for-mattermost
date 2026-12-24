@@ -139,8 +139,8 @@ describe('create_channel', () => {
     test.each([
       ['created by the user', {}, 'the channel was created then: use this channel_id'],
       ['created by the user with another type', { type: 'P' }, 'Its type is not the one asked for. Tell the user so.\nYou created it. Ask the user'],
-      ['created by someone else with another type', { type: 'P', creator_id: 'u2' }, 'Its type is not the one asked for. Tell the user so.\nSomeone else created it.'],
-      ['created by someone else', { creator_id: 'u2' }, 'Someone else created it.'],
+      ['created by someone else with another type', { type: 'P', creator_id: 'u2' }, 'Its type is not the one asked for. Tell the user so.\nYou did not create it.'],
+      ['created by someone else', { creator_id: 'u2' }, 'You did not create it.'],
       ['archived, though created by the user', { delete_at: 1 }, 'It is archived, so it cannot be posted to. Choose another name.'],
     ])('shows the existing channel %s', async (_, over, want) => {
       let query = '';
@@ -156,7 +156,7 @@ describe('create_channel', () => {
     test.each([[404, 'app.channel.get_by_name.missing.app_error'], [403, 'api.context.permissions.app_error']])('says it may be a private channel when Mattermost answers the lookup with %i', async (status, id) => {
       routes = taken(mmError(status, id));
       const r = await setup().call('create_channel', ARGS);
-      expect(r).toEqual({ isError: true, text: 'Not created: the team team-a already has a channel named "proj-x".\nYou cannot see that channel (it may be a private channel you have not joined). Choose another name.' });
+      expect(r).toEqual({ isError: true, text: 'Not created: the team team-a already has a channel named "proj-x".\nThat channel could not be read (it may be a private channel you have not joined, or Mattermost had a temporary failure). If you are repeating a create_channel call whose result you did not receive, wait a moment and repeat it with the same name. Otherwise, choose another name.' });
     });
 
     test('does not answer when the caller aborts during the lookup', async () => {
@@ -190,7 +190,7 @@ describe('create_channel', () => {
   });
 
   test.each([
-    [403, 'api.context.permissions.app_error', 'You do not have permission to create a channel of this type (public) in the team team-a.'],
+    [403, 'api.context.permissions.app_error', 'You cannot create a channel of this type (public) in the team team-a (you do not have the permission, or Mattermost had a temporary failure). Wait a moment and retry.'],
     [400, 'model.channel.is_valid.1_or_more.app_error', '"proj-x" cannot be used as the name of a channel.'],
     [400, 'model.channel.is_valid.name.app_error', '"proj-x" cannot be used as the name of a channel.'],
     [400, 'model.channel.is_valid.display_name.app_error', 'The display name is over 64 characters.'],
@@ -251,9 +251,11 @@ describe('update_channel', () => {
     expect(r.text).toContain('remove the 4 leading spaces from lines 2 and later');
   });
 
-  test('has no note on restoring when the changed field had no value before', async () => {
-    routes = patched({ purpose: 'same' });
-    expect((await setup().call('update_channel', { channel: CH, purpose: 'same', header: 'new' })).text).not.toContain('To restore a value');
+  test('says to restore a value that was not there with an empty string', async () => {
+    routes = patched();
+    const r = await setup().call('update_channel', { channel: CH, header: 'new' });
+    expect(r.text).toContain('Header (before): none');
+    expect(r.text).toContain('or an empty string where it says "none"');
   });
 
   test('says when the values were already there', async () => {
