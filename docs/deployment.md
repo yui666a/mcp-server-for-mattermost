@@ -36,6 +36,7 @@ Before running on any other version, pass the integration tests on that version 
 | `ServiceSettings.AllowSyncedDrafts` | `true` (the default) | `save_draft` only returns "Draft sync is disabled on this server." |
 | `FileSettings.EnableFileAttachments` and `MaxFileSize` | `true`, and larger than the attachment limits (128KiB for `files` of `send_message`, `UPLOAD_MAX_BYTES` for `prepare_upload`) | Attachments of `send_message` and uploads to the `prepare_upload` URL fail |
 | `SqlSettings.DataSourceReplicas` and `DataSourceSearchReplicas` | Empty (and not added through environment variables such as `MM_SQLSETTINGS_DATASOURCEREPLICAS`) | The window between `save_draft` checking for an existing draft and saving widens by the replica lag, and a draft the user wrote in the UI in the meantime can be overwritten |
+| `PrivacySettings.UseAnonymousURLs` | `false` (the default) | Mattermost replaces the channel name, so repeating a `create_channel` call whose response was lost can create a second channel |
 | A team named `mcp` (including archived ones) | None (only when using the same origin) | As in "Deployment layouts" above, that team becomes unreachable |
 | `RateLimitSettings` and `ServiceSettings.TrustedProxyIPHeader` | Read the explanation below and decide | MCP calls compete for Mattermost's rate limit quota |
 

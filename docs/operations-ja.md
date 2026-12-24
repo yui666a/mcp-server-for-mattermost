@@ -20,9 +20,11 @@
   1. `send_message` で `@<作業者のユーザー名>` に投稿する
   2. その投稿に `add_reaction`（例 `white_check_mark`）を呼び、画面で付いたことを見る。`remove_reaction` で外し、画面で消えたことを見る。同じ投稿に `save_post` を呼んで画面の保存した投稿に出ること、`pin_post` を呼んで画面のピン留めに出ることを見る。`unsave_post` と `unpin_post` で外し、画面から消えたことを見る
   3. `edit_message` で本文を変え、画面で変わったことを見る。`delete_message` で消し、画面から消えたことを見る
-  4. `save_draft` で下書きを保存し、DM を開いて入力欄に出ることを見る。送信せず、画面で入力欄を空にして下書きを消す
-  5. `send_message` に `files`（例 `{"name":"check.txt","content_text":"attachment check"}`）を付けて投稿し、画面に添付が出ることを見る。確かめたら `delete_message` で消す
-  6. PC でコマンドを実行できるクライアント（Claude Code、Codex CLI など）から、`prepare_upload` で `@<作業者のユーザー名>` の URL を発行し、数 MB の画像を `curl` で送る。返った `file_id` を `send_message` の `file_ids` に渡して投稿し、画面に添付が出ることを見る。同じ URL へもう一度送ると 404 になることも見る。続けて、その `file_id` を `prepare_download` に渡して URL を発行し、`curl` で保存したファイルが送った画像と同じバイト列であることと、同じ URL でもう一度取ると 404 になることを見る。確かめたら `delete_message` で消す
+  4. `create_channel` は DM の中では確かめられず、チャンネルが残るので、ここでは呼ばない（結合テストで確かめる）
+  5. `get_channel` で DM のヘッダーを控え、`update_channel` で変えて、画面で変わったことを見る。控えたヘッダーに戻す（無かったなら空文字）。変更のシステムメッセージは DM に残る
+  6. `save_draft` で下書きを保存し、DM を開いて入力欄に出ることを見る。送信せず、画面で入力欄を空にして下書きを消す
+  7. `send_message` に `files`（例 `{"name":"check.txt","content_text":"attachment check"}`）を付けて投稿し、画面に添付が出ることを見る。確かめたら `delete_message` で消す
+  8. PC でコマンドを実行できるクライアント（Claude Code、Codex CLI など）から、`prepare_upload` で `@<作業者のユーザー名>` の URL を発行し、数 MB の画像を `curl` で送る。返った `file_id` を `send_message` の `file_ids` に渡して投稿し、画面に添付が出ることを見る。同じ URL へもう一度送ると 404 になることも見る。続けて、その `file_id` を `prepare_download` に渡して URL を発行し、`curl` で保存したファイルが送った画像と同じバイト列であることと、同じ URL でもう一度取ると 404 になることを見る。確かめたら `delete_message` で消す
 - 予約投稿を、作業者自身の DM の中だけで確かめる。本文は、ほかの手順で送った本文とも互いとも違うものにする（同じ本文だと、やり直しの照合が別の投稿と取り違えうる）
   1. `schedule_message` で、2〜3 分後の時刻に 2 件の予約を入れる
   2. 1 件は `update_scheduled_message` で時刻を 1 分ほど後ろへずらし、もう 1 件は `cancel_scheduled_message` で取り消す
@@ -69,7 +71,7 @@ docker compose logs --no-log-prefix mcp | grep '"event":"tool_call"'
 | `event` | 内容 |
 |---|---|
 | `tool_call` | ツールの呼び出し。`mm_user_id`、`tool`、`outcome`（`ok`、`tool_error`、`input_error`、`invalid_args`（ツールを呼ぶ前に MCP SDK が、inputSchema に合わない引数を断った。受けない引数、型・形式・長さ・範囲の誤り、必須の欠け。`input_error` は、スキーマには合うがツールが処理の中で断ったもの）、`reauthorize`、`rate_limited`、`upstream_unavailable`、`mm_error`、`error`）、`ms` |
-| `tool_interrupted` | `mark_as_read` か `add_channel_members` が再ログイン・429・Mattermost の停止などで途中で中断し、それまでの結果をツールのエラーとして返したとき。`mm_user_id`、`tool`、`outcome`（中断の原因。`tool_call` の `outcome` と同じ値。このとき `tool_call` の `outcome` は `tool_error` になる） |
+| `tool_interrupted` | 再ログイン・429・Mattermost の停止などで、`mark_as_read` か `add_channel_members` が途中で中断したか、`create_channel` か `update_channel` の結果が分からなくなり、分かっていることをツールのエラーとして返したとき。`mm_user_id`、`tool`、`outcome`（中断の原因。`tool_call` の `outcome` と同じ値。このとき `tool_call` の `outcome` は `tool_error` になる） |
 | `scheduled_post` | 予約の投稿の結果。`mm_user_id`、`outcome` |
 | `upload` | `prepare_upload` の URL へのアップロード。`mm_user_id`、`outcome`（`ok`、`too_large`、`client_gone`（本文の途中で接続が切れた）、`stalled`（本文を待つ間に 15 秒データが来なかった）、`InputError`、`MmError`、`RateLimited`、`UpstreamUnavailable` など）、`files`（Mattermost へ送れた件数）、`bytes`（受け取ったファイルの合計）、`ms`。URL が無効なときと、同時に処理できる件数を超えたときは出ない |
 | `download` | `prepare_download` の URL からのダウンロード。`mm_user_id`、`outcome`（`ok`、`stalled`（成功の応答の後に 15 秒データが動かなかった）、`client_gone`（接続が切れた）、`upstream_failed`（送る途中で Mattermost からの受信が失敗した）、ヘッダーを送る前の失敗（Mattermost のエラーの応答を含む）は `MmError`、`RateLimited`、`UpstreamUnavailable`、`Reauthorize` など）、`bytes`（送った大きさ）、`ms`。URL が無効なときは出ない。ヘッダーを送る前の失敗で Mattermost が返したステータスは、同じ利用者の `GET /files/<file_id>` の `mm_api` の行（`ts` が、`download` の行の `ts` から `ms` を引いた時刻から `ts` まで）で引く。トークンのリフレッシュの後に送り直すと複数の行が出るので、最後の行を見る。`get_file` や別のダウンロードも同じ `path` を呼び、`download` の行には `file_id` が無いので、同じ利用者が並べて取ったときは組を決められない。`outcome` が `Reauthorize` なら、最後の行が何であっても再ログインが必要。それ以外で、最後の行が `mm_api_failed` なら応答を受けられなかった（届かない、期限切れ、応答の前の切断）。401 で終わっていれば、トークンのリフレッシュの失敗か、送り直す前の期限切れか切断。どちらの行も無ければ、このサーバーの同時実行の枠か 1 分あたりの上限で断った |
