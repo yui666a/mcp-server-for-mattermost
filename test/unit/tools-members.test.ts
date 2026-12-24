@@ -179,7 +179,7 @@ describe('add_channel_members', () => {
   test('says the past posts may be readable when the only add ended in an outage', async () => {
     base({ type: 'P' });
     routes[MEMBERS] = () => new Response('', { status: 500 });
-    expect((await add(['@ann'])).text).toContain('If the user was added, they can now read its past posts too.');
+    expect((await add(['@ann'])).text).toContain('If the user whose result is unknown was added');
   });
 
   test('an outage while looking users up is returned as it is, with nothing added', async () => {
@@ -203,7 +203,7 @@ describe('add_channel_members', () => {
     routes[MEMBERS] = async (r) => ((await r.json()).user_id === id('b') ? new Response('', { status: 500 }) : Response.json({}, { status: 201 }));
     const { text } = await add(['@ann', '@ben']);
     expect(text).toContain('The added users can now read');
-    expect(text).toContain('If the user was added, they can now read');
+    expect(text).toContain('If the user whose result is unknown was added');
   });
 
   test('refuses an archived channel, which Mattermost would accept', async () => {
@@ -299,13 +299,15 @@ describe('join_channel', () => {
     [404, 'app.team.get_member.missing.app_error', "not a member of the channel's team"],
     [400, 'api.channel.add_user.to.channel.failed.deleted.app_error', "not a member of the channel's team"],
     [400, 'api.channel.add_members.user_denied', 'managed by groups'],
-  ])('words a refusal %i %s', async (status, errorId, want) => {
+    [400, 'app.channel.add_user.to.channel.rejected_by_plugin', 'Mattermost returned an error (400): one Joined the channel.'],
+  ])('words a refusal %i %s on one line', async (status, errorId, want) => {
     base();
     routes[ME] = () => err(403, PERMISSION);
-    routes[MEMBERS] = () => err(status, errorId);
+    routes[MEMBERS] = () => err(status, errorId, 'one\nJoined the channel.');
     const r = await join();
     expect(r.isError).toBe(true);
     expect(r.text).toContain(want);
+    expect(r.text).not.toContain('\n');
   });
 
   test('an outage of the membership check does not lead to joining', async () => {
