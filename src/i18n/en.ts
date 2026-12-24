@@ -543,6 +543,19 @@ export const en = {
     existsMine: 'You created it. If you are repeating a create_channel call whose result you did not receive, the channel was created then: use this channel_id. Otherwise, choose another name.',
     existsOther: 'Someone else created it. Ask the user whether to use it or to choose another name.',
     createdAt: (time: string) => `Created: ${time}`,
+    nothingToUpdate: 'Give purpose, header, or both. An empty string clears the value.',
+    updated: 'Updated the channel.',
+    notUpdated: 'Nothing changed: the channel already had what was given.',
+    before: (label: string) => `${label} (before)`,
+    now: (label: string) => `${label} (now)`,
+    unchanged: (label: string) => `${label} (already this value)`,
+    restoreNote: 'To restore a value, pass the one marked "before", or an empty string where it says "none". In a value of several lines, remove the 4 leading spaces from lines 2 and later. This output leaves out characters that are not displayed and kanji variant selectors, except those emoji or spelling need, so a restored value does not have them.',
+    updateUnknown: 'It is not known whether the channel was changed. The values before this call are below: keep them, because a repeated call may show the new values as the ones before. Check the current values with get_channel first.',
+    updateArchived: 'The purpose and header of an archived channel cannot be changed.',
+    directPurpose: 'A DM or group DM has no purpose to set. Only its header can be changed.',
+    updateForbidden: 'You cannot change the purpose or header of this channel (you have not joined it, you do not have the permission to change them, or Mattermost had a temporary failure).',
+    // Not common.askAdmin, which speaks of the read permission.
+    askAdminUpdate: ' If it persists, ask an administrator to check whether you have the permission to change the purpose and header of channels.',
   },
   oauth: {
     consentTitle: 'Allow access to Mattermost',
@@ -551,7 +564,7 @@ export const en = {
     appName: 'App name',
     nameNotice: '(The name is self-declared by whoever registered the app and has not been verified.)',
     grants: 'Permissions requested',
-    grantsValue: 'Read and write messages and create channels as your Mattermost account',
+    grantsValue: 'Read and write messages, create channels, and change the purpose and header of channels as your Mattermost account',
     approve: 'Approve and log in to Mattermost',
     deny: 'Deny',
     errorTitle: 'Error',
@@ -653,6 +666,12 @@ export const en = {
     createTeam: 'Team name or team ID. Needed only if you belong to several teams.',
     createPurpose: 'What the channel is for (up to 250 characters)',
     createHeader: 'Text shown at the top of the channel, Markdown (up to 1024 characters)',
+    updateChannel:
+      "Change a channel's purpose, header, or both. Everyone in the channel sees the change, and a system message about it is posted. Returns the values before the change. channel is a channel ID, team/channel, channel name, @username (DM), or @a,b (group DM); a DM or group DM only has a header.",
+    updatePurpose:
+      'New purpose, replacing the whole value (up to 250 characters). Omit to leave it as it is; an empty string clears it. To add to the current purpose, read it with get_channel and remove the 4 leading spaces from lines 2 and later. What get_channel returns leaves out characters that are not displayed and kanji variant selectors, except those emoji or spelling need, so copying it removes them.',
+    updateHeader:
+      'New header in Markdown, replacing the whole value (up to 1024 characters). Omit to leave it as it is; an empty string clears it. To add to the current header, read it with get_channel and remove the 4 leading spaces from lines 2 and later. What get_channel returns leaves out characters that are not displayed and kanji variant selectors, except those emoji or spelling need, so copying it removes them.',
   },
 };
 

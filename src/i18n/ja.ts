@@ -537,6 +537,19 @@ export const ja: Messages = {
     existsMine: '自分が作ったチャンネルです。結果を受け取れなかった create_channel をやり直しているなら、チャンネルはそのときに作られているので、この channel_id を使ってください。そうでなければ、別の name にしてください。',
     existsOther: 'ほかの人が作ったチャンネルです。これを使うか、別の name にするかを利用者に確かめてください。',
     createdAt: (time: string) => `作成: ${time}`,
+    nothingToUpdate: 'purpose と header の少なくとも一方を指定してください。空文字を渡すと、その値を消します。',
+    updated: 'チャンネルを変えました。',
+    notUpdated: '指定された値は今の値と同じなので、何も変わっていません。',
+    before: (label: string) => `${label}（変更前）`,
+    now: (label: string) => `${label}（今）`,
+    unchanged: (label: string) => `${label}（既にこの値）`,
+    restoreNote: '元に戻すときは、「変更前」の値を渡してください（「なし」なら空文字）。複数行の値は、2 行目以降の先頭の 4 文字の空白を外します。この出力は、絵文字や綴りに要るもののほかは、表示されない文字と漢字の異体字の指定を含まないので、戻した値からそれらは消えます。',
+    updateUnknown: 'チャンネルが変わったかどうかは分かりません。この呼び出しの前の値を下に出します。やり直すと、新しい値が変更前の値として出ることがあるので、控えておいてください。先に get_channel で今の値を確かめてください。',
+    updateArchived: 'アーカイブ済みのチャンネルの目的とヘッダーは変えられません。',
+    directPurpose: 'DM とグループ DM には目的を設定できません。変えられるのはヘッダーだけです。',
+    updateForbidden: 'このチャンネルの目的とヘッダーを変えられません（参加していないか、変える権限が無いか、Mattermost の一時的な障害）。',
+    // Not common.askAdmin, which speaks of the read permission.
+    askAdminUpdate: '続くときは、チャンネルの目的とヘッダーを変える権限があるかを管理者に確かめてください。',
   },
   oauth: {
     consentTitle: 'Mattermost へのアクセスの許可',
@@ -545,7 +558,7 @@ export const ja: Messages = {
     appName: 'アプリの名前',
     nameNotice: '（名前は登録者の自己申告で、確認されていません）',
     grants: '許可する内容',
-    grantsValue: 'あなたの Mattermost アカウントとしてメッセージの読み書きと、チャンネルの作成をする',
+    grantsValue: 'あなたの Mattermost アカウントとしてメッセージの読み書き、チャンネルの作成、チャンネルの目的とヘッダーの変更をする',
     approve: '許可して Mattermost にログイン',
     deny: '拒否',
     errorTitle: 'エラー',
@@ -647,5 +660,11 @@ export const ja: Messages = {
     createTeam: 'チーム名かチーム ID。複数のチームに所属しているときだけ要ります。',
     createPurpose: 'チャンネルの目的（250 文字以内）',
     createHeader: 'チャンネルの上部に出る文。Markdown（1024 文字以内）',
+    updateChannel:
+      'チャンネルの目的とヘッダーの、一方か両方を変えます。変更はチャンネルの全員に見え、変えたことを知らせるシステムメッセージが投稿されます。変更前の値を返します。channel は、チャンネル ID、team/channel、チャンネル名、@username（DM）、@a,b（グループ DM）のいずれかです。DM とグループ DM で変えられるのはヘッダーだけです。',
+    updatePurpose:
+      '新しい目的（250 文字以内）。値の全体を置き換えます。省くと変えず、空文字で消します。今の目的に書き足すときは、get_channel で読み、2 行目以降の先頭の 4 文字の空白を外してください。get_channel の出力は、絵文字や綴りに要るもののほかは、表示されない文字と漢字の異体字の指定を含まないので、書き写すとそれらは消えます。',
+    updateHeader:
+      '新しいヘッダー。Markdown（1024 文字以内）。値の全体を置き換えます。省くと変えず、空文字で消します。今のヘッダーに書き足すときは、get_channel で読み、2 行目以降の先頭の 4 文字の空白を外してください。get_channel の出力は、絵文字や綴りに要るもののほかは、表示されない文字と漢字の異体字の指定を含まないので、書き写すとそれらは消えます。',
   },
 };

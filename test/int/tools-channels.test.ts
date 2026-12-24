@@ -56,6 +56,7 @@ const archive = async (id: string) => {
   await mmApi(bobMm, 'DELETE', `/channels/${id}`);
   archived.push(id);
 };
+const mine = async (over: Record<string, unknown> = {}) => idIn(await create({ name: `up-${randomBytes(3).toString('hex')}-${TAG}`, ...over }))!;
 
 beforeAll(async () => {
   vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
@@ -126,5 +127,59 @@ describe('create_channel', () => {
     const r = await create({ name: `ch-bad-${TAG}`, ...over });
     expect(r.isError).toBe(true);
     expect(textOf(r)).toContain(want);
+  });
+});
+
+describe('update_channel', () => {
+  test('changes the purpose and leaves the header, and the value shown as before restores it', async () => {
+    const id = await mine({ purpose: '元の目的', header: 'h' });
+    const r = await call('update_channel', { channel: id, purpose: '新しい目的' });
+    expect(r.isError, textOf(r)).toBeFalsy();
+    expect(await read(id)).toMatchObject({ purpose: '新しい目的', header: 'h' });
+    const before = /^Purpose \(before\): (.*)$/m.exec(textOf(r))![1];
+    await call('update_channel', { channel: id, purpose: before });
+    expect(await read(id)).toMatchObject({ purpose: '元の目的', header: 'h' });
+  });
+
+  test('an empty string clears a value', async () => {
+    const id = await mine({ purpose: 'p', header: 'h' });
+    expect((await call('update_channel', { channel: id, purpose: '', header: '' })).isError).toBeFalsy();
+    expect(await read(id)).toMatchObject({ purpose: '', header: '' });
+  });
+
+  test('takes 250 emoji as a purpose and refuses one more', async () => {
+    const id = await mine();
+    expect((await call('update_channel', { channel: id, purpose: '😀'.repeat(250) })).isError).toBeFalsy();
+    const r = await call('update_channel', { channel: id, purpose: '😀'.repeat(251) });
+    expect(r.isError).toBe(true);
+    expect(textOf(r)).toContain('The purpose is over 250 characters.');
+  });
+
+  test('changes the header of a DM but not its purpose', async () => {
+    const dm = await mmApi<Channel>(aliceMm, 'POST', '/channels/direct', [e.users.alice.id, e.users.alice.id]);
+    try {
+      const r = await call('update_channel', { channel: '@alice', header: `${TAG} h` });
+      expect(r.isError, textOf(r)).toBeFalsy();
+      expect((await read(dm.id)).header).toBe(`${TAG} h`);
+      const p = await call('update_channel', { channel: '@alice', purpose: 'p' });
+      expect(p.isError).toBe(true);
+      expect(textOf(p)).toContain('Only its header can be changed.');
+    } finally {
+      await mmApi(aliceMm, 'PUT', `/channels/${dm.id}/patch`, { header: dm.header });
+    }
+  });
+
+  test('refuses a public channel the user has not joined, and an archived channel', async () => {
+    const outside = await byBob(`up-out-${TAG}`, 'O');
+    const r = await call('update_channel', { channel: outside.id, purpose: 'x' });
+    expect(r.isError).toBe(true);
+    expect(textOf(r)).toContain('You cannot change the purpose or header of this channel');
+
+    const id = await mine();
+    await mmApi(aliceMm, 'DELETE', `/channels/${id}`);
+    archived.push(id);
+    const a = await call('update_channel', { channel: id, purpose: 'x' });
+    expect(a.isError).toBe(true);
+    expect(textOf(a)).toContain('The purpose and header of an archived channel cannot be changed.');
   });
 });

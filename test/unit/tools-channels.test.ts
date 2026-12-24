@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { CallAborted } from '../../src/mattermost/client.ts';
+import { CallAborted, RateLimited, Reauthorize, UpstreamUnavailable } from '../../src/mattermost/client.ts';
 import { makeApp } from './helpers.ts';
 
 type Route = (req: Request) => unknown;
@@ -180,5 +180,144 @@ describe('create_channel', () => {
     const r = await setup().call('create_channel', ARGS);
     expect(r.isError).toBe(true);
     expect(r.text).toContain(want);
+  });
+});
+
+describe('update_channel', () => {
+  const PATCH = `/channels/${CH}/patch`;
+  const base = (over: object = {}) => ({ [`GET /channels/${CH}`]: () => channel(over), [`GET /teams/${TEAM.id}`]: () => TEAM });
+  // Mattermost's answer to a patch: the channel as it was, with the given fields replaced.
+  const patched = (over: object = {}) => ({ ...base(over), [`PUT ${PATCH}`]: async (req: Request) => channel({ ...over, ...(await req.json()) }) });
+
+  test('is marked as destructive and idempotent, and its arguments say what a value replaces and what copying loses', async () => {
+    const tool = (await setup().tools()).find((t) => t.name === 'update_channel')!;
+    expect(tool.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: true });
+    expect(tool.inputSchema.required).toEqual(['channel']);
+    const { purpose, header } = tool.inputSchema.properties;
+    for (const d of [purpose, header]) {
+      for (const want of ['replacing the whole value', 'remove the 4 leading spaces from lines 2 and later', 'copying it removes them']) expect(d.description).toContain(want);
+    }
+  });
+
+  test('refuses a call with neither purpose nor header without calling Mattermost', async () => {
+    const r = await setup().call('update_channel', { channel: CH });
+    expect(r).toEqual({ isError: true, text: 'Give purpose, header, or both. An empty string clears the value.' });
+    expect(hits).toEqual([]);
+  });
+
+  test('sends only the field given and shows it before and after', async () => {
+    routes = patched({ purpose: 'old', header: 'h' });
+    const r = await setup().call('update_channel', { channel: CH, purpose: 'new' });
+    expect(r.isError).toBe(false);
+    expect(bodies[PATCH]).toEqual({ purpose: 'new' });
+    for (const want of ['Updated the channel.', CH, 'team-a', 'Purpose (before): old', 'Purpose (now): new', 'To restore a value']) expect(r.text).toContain(want);
+    expect(r.text).not.toContain('Header');
+  });
+
+  test('an empty string is sent and clears the value', async () => {
+    routes = patched({ purpose: 'old', header: 'h' });
+    const r = await setup().call('update_channel', { channel: CH, purpose: '', header: '' });
+    expect(bodies[PATCH]).toEqual({ purpose: '', header: '' });
+    for (const want of ['Purpose (before): old', 'Purpose (now): none', 'Header (before): h', 'Header (now): none']) expect(r.text.toLowerCase()).toContain(want.toLowerCase());
+  });
+
+  test('a value of several lines is shown whole with its later lines indented', async () => {
+    const long = `| a |\n${'x'.repeat(1000)}\nend`;
+    routes = patched({ header: long });
+    const r = await setup().call('update_channel', { channel: CH, header: 'new' });
+    expect(r.text).toContain(`Header (before): | a |\n    ${'x'.repeat(1000)}\n    end\n`);
+    expect(r.text).toContain('remove the 4 leading spaces from lines 2 and later');
+  });
+
+  test('has no note on restoring when the changed field had no value before', async () => {
+    routes = patched({ purpose: 'same' });
+    expect((await setup().call('update_channel', { channel: CH, purpose: 'same', header: 'new' })).text).not.toContain('To restore a value');
+  });
+
+  test('says when the values were already there', async () => {
+    routes = patched({ purpose: 'same', header: 'old' });
+    const all = await setup().call('update_channel', { channel: CH, purpose: 'same' });
+    expect(all.isError).toBe(false);
+    expect(all.text).toContain('Nothing changed');
+    expect(all.text).toContain('Purpose (already this value): same');
+    expect(all.text).not.toContain('Updated the channel.');
+    expect(all.text).not.toContain('To restore a value');
+    const one = await setup().call('update_channel', { channel: CH, purpose: 'same', header: 'new' });
+    for (const want of ['Updated the channel.', 'Purpose (already this value): same', 'Header (before): old']) expect(one.text).toContain(want);
+  });
+
+  test.each([
+    [400, 'app.channel.update.bad_id', 'The purpose and header of an archived channel cannot be changed.'],
+    [400, 'api.channel.patch_update_channel.update_direct_or_group_messages_not_allowed.app_error', 'Only its header can be changed.'],
+    [400, 'model.channel.is_valid.purpose.app_error', 'The purpose is over 250 characters.'],
+    [400, 'model.channel.is_valid.header.app_error', 'The header is over 1024 characters.'],
+    [403, 'api.context.permissions.app_error', 'If it persists, ask an administrator to check whether you have the permission to change the purpose and header of channels.'],
+    [400, 'other', 'Mattermost returned an error (400): m'],
+  ])('words a %i %s, without the values before', async (status, id, want) => {
+    routes = { ...base({ purpose: 'old' }), [`PUT ${PATCH}`]: mmError(status, id) };
+    const r = await setup().call('update_channel', { channel: CH, purpose: 'x' });
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain(want);
+    expect(r.text).not.toContain('(before)');
+  });
+
+  test.each([
+    [403, 'api.context.permissions.app_error', 'You do not have permission to view this channel'],
+    [404, 'app.channel.get.existing.app_error', 'channel'],
+  ])('a %i when looking the channel up is worded and nothing is changed', async (status, id, want) => {
+    routes = { 'GET /users/me/teams': () => [], [`GET /channels/${CH}`]: mmError(status, id) };
+    const r = await setup().call('update_channel', { channel: CH, purpose: 'x' });
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain(want);
+    expect(r.text).not.toContain('Mattermost returned an error');
+    expect(hits.some((h) => h.startsWith('PUT'))).toBe(false);
+  });
+
+  test('does not create a DM that does not exist', async () => {
+    routes = { ...teams(TEAM), 'GET /users/username/bob': () => ({ id: 'd'.repeat(26), username: 'bob' }) };
+    const r = await setup().call('update_channel', { channel: '@bob', header: 'x' });
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain('DM with @bob');
+    expect(hits.filter((h) => !h.startsWith('GET'))).toEqual([]);
+  });
+
+  describe('when it is not known whether Mattermost made the change', () => {
+    const failing = async (e: Error) => {
+      routes = base({ purpose: 'old', header: 'h' });
+      const s = setup();
+      const real = s.mm.call.bind(s.mm);
+      vi.spyOn(s.mm, 'call').mockImplementation(((...a: Parameters<typeof real>) => (a[1] === 'PUT' ? Promise.reject(e) : real(...a))) as typeof real);
+      return s.call('update_channel', { channel: CH, purpose: 'new' });
+    };
+
+    test.each([
+      ['a timeout', new UpstreamUnavailable('t', true)],
+      ['a 429 after a request that may have gone through', new RateLimited(3, true, true)],
+      ['a login that ran out after such a request', new Reauthorize(true)],
+    ])('%s returns the values before the call', async (_, e) => {
+      const r = await failing(e);
+      expect(r.isError).toBe(true);
+      for (const want of ['It is not known whether the channel was changed.', CH, 'Purpose (before): old', 'To restore a value']) expect(r.text).toContain(want);
+      expect(r.text).not.toContain('Header (before)');
+    });
+
+    test.each([
+      ['a failure before connecting', new UpstreamUnavailable('t', false), 'Cannot connect to Mattermost for the moment.'],
+      ['a plain 429', new RateLimited(3, true), 'Too many calls. Retry after 3 seconds.'],
+      ['a login that ran out before any request', new Reauthorize(false), 'You need to log in to Mattermost again.'],
+      ['an aborted call', new CallAborted('a', true), 'Cannot connect to Mattermost for the moment.'],
+    ])('%s keeps its usual text', async (_, e, want) => {
+      const r = await failing(e);
+      expect(r.isError).toBe(true);
+      expect(r.text).toContain(want);
+      expect(r.text).not.toContain('It is not known');
+    });
+
+    test('a 500 from Mattermost counts as not known, and is not logged as input the tool refused', async () => {
+      routes = { ...base({ purpose: 'old' }), [`PUT ${PATCH}`]: () => new Response('', { status: 500 }) };
+      expect((await setup().call('update_channel', { channel: CH, purpose: 'new' })).text).toContain('Purpose (before): old');
+      const logged = vi.mocked(process.stdout.write).mock.calls.map(([line]) => JSON.parse(String(line))).filter((l) => l.event === 'tool_call');
+      expect(logged).toEqual([expect.objectContaining({ tool: 'update_channel', outcome: 'tool_error' })]);
+    });
   });
 });

@@ -2,11 +2,11 @@ import type { McpServer, ToolCallback } from '@modelcontextprotocol/sdk/server/m
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { msg } from '../i18n/index.ts';
-import { CallAborted, MmError } from '../mattermost/client.ts';
-import { formatTime, InputError, oneLine, unformat } from './format.ts';
-import { myTeams, type Mm, type MmChannelFull, type MmTeam } from './resolve.ts';
+import { CallAborted, MmError, RateLimited, Reauthorize, UpstreamUnavailable } from '../mattermost/client.ts';
+import { formatTime, indented, InputError, oneLine, unformat } from './format.ts';
+import { myTeams, resolveChannel, type Mm, type MmChannelFull, type MmTeam } from './resolve.ts';
 import { failureText, guarded, text, type ToolContext } from './tool.ts';
-import { channelLines } from './tools-read.ts';
+import { channelError, channelLines } from './tools-read.ts';
 import { worded, type Wording } from './tools-send.ts';
 
 const TYPES = { public: 'O', private: 'P' } as const;
@@ -95,6 +95,57 @@ async function createChannel(mm: Mm, uid: string, args: CreateArgs): Promise<Cal
   return text([msg().channels.created, ...linesOf(c, team)].join('\n'));
 }
 
+const updateSchema = () => ({
+  channel: z.string().min(1),
+  purpose: z.string().optional().describe(msg().descriptions.updatePurpose),
+  header: z.string().optional().describe(msg().descriptions.updateHeader),
+});
+type UpdateArgs = { channel: string; purpose?: string; header?: string };
+
+// Not every failure: after a refusal or before the request went out, nothing changed. Not an aborted call either: there is no one left to read the output.
+const mayHaveChanged = (e: unknown): boolean => (e instanceof RateLimited
+  ? !!e.doubt
+  : (e instanceof Reauthorize || (e instanceof UpstreamUnavailable && !(e instanceof CallAborted))) && e.sent);
+
+async function updateChannel(mm: Mm, uid: string, args: UpdateArgs): Promise<CallToolResult> {
+  const m = msg().channels;
+  const { none, purposeLabel, headerLabel } = msg().read;
+  const fields = ([['purpose', purposeLabel], ['header', headerLabel]] as const).filter(([key]) => args[key] !== undefined);
+  if (!fields.length) throw new InputError(m.nothingToUpdate);
+  const ch = await resolveChannel(mm, uid, args.channel).catch((e) => channelError(e, args.channel));
+  const old = ch.raw;
+  const beforeLines = (list: typeof fields) => list.flatMap(([key, label]) => indented(m.before(label), old[key] || none));
+  const noteFor = (list: typeof fields) => (list.some(([key]) => old[key]) ? [m.restoreNote] : []);
+  const wording: Wording = {
+    id: [
+      ...tooLong(),
+      [400, 'app.channel.update.bad_id', m.updateArchived],
+      [400, 'api.channel.patch_update_channel.update_direct_or_group_messages_not_allowed.app_error', m.directPurpose],
+    ],
+    status: [[403, `${m.updateForbidden}${msg().common.retrySoon}${m.askAdminUpdate}`]],
+  };
+  let now: MmChannelFull;
+  try {
+    now = await worded(mm.call<MmChannelFull>(uid, 'PUT', `/channels/${ch.id}/patch`, { purpose: args.purpose, header: args.header }), wording);
+  } catch (e) {
+    if (!mayHaveChanged(e)) throw e;
+    // Not an InputError: the log would count an outage as input the tool refused.
+    return text([failureText(e), m.updateUnknown, ...channelLines(ch), ...beforeLines(fields), ...noteFor(fields)].join('\n'), true);
+  }
+  const changed = fields.filter(([key]) => now[key] !== old[key]);
+  return text([
+    changed.length ? m.updated : m.notUpdated,
+    ...channelLines(ch),
+    ...fields.flatMap((f) => {
+      const [key, label] = f;
+      return changed.includes(f)
+        ? [...beforeLines([f]), ...indented(m.now(label), now[key] || none)]
+        : indented(m.unchanged(label), now[key] || none);
+    }),
+    ...noteFor(changed),
+  ].join('\n'));
+}
+
 export function registerChannelTools(server: McpServer, ctx: ToolContext): void {
   const mmOf = (signal: AbortSignal): Mm => ({ call: (u, m, p, b) => ctx.mm.call(u, m, p, b, signal) });
   server.registerTool('create_channel', {
@@ -103,4 +154,10 @@ export function registerChannelTools(server: McpServer, ctx: ToolContext): void 
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
   }, guarded(ctx, 'create_channel', async (args: CreateArgs, extra: { signal: AbortSignal }) => createChannel(mmOf(extra.signal), ctx.mmUserId, args),
   ) as unknown as ToolCallback<ReturnType<typeof createSchema>>);
+  server.registerTool('update_channel', {
+    description: msg().descriptions.updateChannel,
+    inputSchema: updateSchema(),
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+  }, guarded(ctx, 'update_channel', async (args: UpdateArgs, extra: { signal: AbortSignal }) => updateChannel(mmOf(extra.signal), ctx.mmUserId, args),
+  ) as unknown as ToolCallback<ReturnType<typeof updateSchema>>);
 }
